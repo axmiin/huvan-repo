@@ -46,7 +46,18 @@ const Modal = ({ title, onClose, children }) => (
   </div>
 );
 
-export default function EntryPage({ table, title, noun, cats: base, open, onClose, renderActions, showBankBalance = false }) {
+export default function EntryPage({
+  table,
+  title,
+  noun,
+  cats: base,
+  open,
+  onClose,
+  renderActions,
+  showBankBalance = false,
+  hideCategory = false,
+  hideAccount = false,
+}) {
   const [rows, setRows] = useState([]);
   const [accts, setAccts] = useState([]);
   const [salesRows, setSalesRows] = useState([]);
@@ -171,6 +182,8 @@ export default function EntryPage({ table, title, noun, cats: base, open, onClos
     ? { background: 'rgba(192, 57, 43, 0.12)', color: '#c0392b' }
     : { background: 'rgba(39, 174, 96, 0.14)', color: '#27ae60' };
 
+  const visibleCols = 4 + (hideCategory ? 0 : 1) + (hideAccount ? 0 : 1);
+
   return (<>
     <style>{`
       .entry-reg-wrap {
@@ -278,8 +291,8 @@ export default function EntryPage({ table, title, noun, cats: base, open, onClos
             <tr>
               <th>Date</th>
               <th>Details</th>
-              <th>Category</th>
-              <th>Account</th>
+              {!hideCategory && <th>Category</th>}
+              {!hideAccount && <th>Account</th>}
               <th style={{ textAlign: 'right' }}>Amount</th>
               <th style={{ width: 32 }}></th>
             </tr>
@@ -291,19 +304,23 @@ export default function EntryPage({ table, title, noun, cats: base, open, onClos
                 <tr key={x.id} className="entry-reg-row">
                   <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)', fontWeight: 500 }}>{fmtShortDate(x.entry_date)}</td>
                   <td style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>{x.details}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    {x.category && (
-                      <span className="entry-reg-badge" style={badgeStyle}>{x.category}</span>
-                    )}
-                  </td>
-                  <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)', fontSize: 12 }}>{acctName}</td>
+                  {!hideCategory && (
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {x.category && (
+                        <span className="entry-reg-badge" style={badgeStyle}>{x.category}</span>
+                      )}
+                    </td>
+                  )}
+                  {!hideAccount && (
+                    <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)', fontSize: 12 }}>{acctName}</td>
+                  )}
                   <td className="n" style={{ textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>MVR {f(x.a)}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <a className="entry-reg-del" title={'Delete ' + noun} onClick={() => del(x.id)}>×</a>
                   </td>
                 </tr>
               );
-            }) : <tr><td colSpan="6" style={{ textAlign: 'center', color: 'var(--muted)', padding: '20px 10px' }}>No entries</td></tr>}
+            }) : <tr><td colSpan={visibleCols} style={{ textAlign: 'center', color: 'var(--muted)', padding: '20px 10px' }}>No entries</td></tr>}
           </tbody>
         </table>
       </div>
