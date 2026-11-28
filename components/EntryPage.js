@@ -314,7 +314,7 @@ export default function EntryPage({
                   {!hideAccount && (
                     <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)', fontSize: 12 }}>{acctName}</td>
                   )}
-                  <td className="n" style={{ textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>MVR {f(x.a)}</td>
+                  <td className="n" style={{ textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}> {f(x.a)}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <a className="entry-reg-del" title={'Delete ' + noun} onClick={() => del(x.id)}>×</a>
                   </td>
