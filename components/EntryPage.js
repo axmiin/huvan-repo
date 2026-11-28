@@ -183,6 +183,7 @@ export default function EntryPage({
     : { background: 'rgba(39, 174, 96, 0.14)', color: '#27ae60' };
 
   const visibleCols = 4 + (hideCategory ? 0 : 1) + (hideAccount ? 0 : 1);
+  const compactMode = hideCategory && hideAccount;
 
   return (<>
     <style>{`
@@ -195,6 +196,11 @@ export default function EntryPage({
         width: 100%;
         border-collapse: collapse;
         font-size: 13px;
+      }
+
+      .entry-reg-table.is-compact {
+        table-layout: fixed;
+        min-width: 0 !important;
       }
 
       .entry-reg-table th {
@@ -213,6 +219,14 @@ export default function EntryPage({
         padding: 10px 10px;
         border-bottom: 1px solid var(--line);
         vertical-align: middle;
+      }
+
+      .entry-reg-details {
+        font-weight: 500;
+        overflow-wrap: break-word;
+        word-break: break-word;
+        white-space: normal;
+        line-height: 1.35;
       }
 
       .entry-reg-row:hover {
@@ -248,10 +262,29 @@ export default function EntryPage({
       }
 
       @media (max-width: 640px) {
+        .entry-reg-wrap {
+          overflow-x: visible;
+        }
+
+        .entry-reg-table {
+          table-layout: fixed;
+          min-width: 0 !important;
+        }
+
         .entry-reg-table th,
         .entry-reg-table td {
-          padding: 9px 7px;
+          padding: 8px 5px;
           font-size: 12px;
+        }
+
+        .entry-reg-table th:first-child,
+        .entry-reg-table td:first-child {
+          padding-left: 0;
+        }
+
+        .entry-reg-table th:last-child,
+        .entry-reg-table td:last-child {
+          padding-right: 0;
         }
       }
     `}</style>
@@ -286,15 +319,18 @@ export default function EntryPage({
         <span style={{ fontSize:11,color:'var(--muted)' }}>{list.length} {list.length === 1 ? 'entry' : 'entries'}</span>
       </div>
       <div className="xt entry-reg-wrap" style={isExpenses ? { maxWidth: 380, width: '100%' } : undefined}>
-        <table className="entry-reg-table" style={isExpenses ? { maxWidth: 380 } : undefined}>
+        <table
+          className={`entry-reg-table${compactMode ? ' is-compact' : ''}`}
+          style={isExpenses ? { maxWidth: 380 } : undefined}
+        >
           <thead>
             <tr>
-              <th>Date</th>
+              <th style={{ width: 64 }}>Date</th>
               <th>Details</th>
-              {!hideCategory && <th>Category</th>}
-              {!hideAccount && <th>Account</th>}
-              <th style={{ textAlign: 'right' }}>Amount</th>
-              <th style={{ width: 32 }}></th>
+              {!hideCategory && <th style={{ width: 92 }}>Category</th>}
+              {!hideAccount && <th style={{ width: 76 }}>Account</th>}
+              <th style={{ width: 78, textAlign: 'right' }}>Amount</th>
+              <th style={{ width: 24 }}></th>
             </tr>
           </thead>
           <tbody>
@@ -303,18 +339,18 @@ export default function EntryPage({
               return (
                 <tr key={x.id} className="entry-reg-row">
                   <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)', fontWeight: 500 }}>{fmtShortDate(x.entry_date)}</td>
-                  <td style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>{x.details}</td>
+                  <td className="entry-reg-details">{x.details}</td>
                   {!hideCategory && (
-                    <td style={{ whiteSpace: 'nowrap' }}>
+                    <td style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {x.category && (
                         <span className="entry-reg-badge" style={badgeStyle}>{x.category}</span>
                       )}
                     </td>
                   )}
                   {!hideAccount && (
-                    <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)', fontSize: 12 }}>{acctName}</td>
+                    <td style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--muted)', fontSize: 12 }}>{acctName}</td>
                   )}
-                  <td className="n" style={{ textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}> {f(x.a)}</td>
+                  <td className="n" style={{ textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>{f(x.a)}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <a className="entry-reg-del" title={'Delete ' + noun} onClick={() => del(x.id)}>×</a>
                   </td>
