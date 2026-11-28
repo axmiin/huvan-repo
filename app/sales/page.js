@@ -10,6 +10,8 @@ export default function Page() {
       title="Sales & Revenue"
       noun="sale"
       showBankBalance
+      hideCategory
+      hideAccount
       cats={['Daily sales', 'Catering', 'Invoice payment', 'Other income']}
       open={open}
       onClose={() => setOpen(false)}
