@@ -49,13 +49,16 @@ function Payslip({ p, staff, accounts, no, onClose }) {
   const ac = accounts.find((x)=>x.id===p.account_id)||{};
   const monthLabel = (m) => { const [y,mo]=m.split('-'); return new Date(y,mo-1,1).toLocaleString('en-US',{month:'long',year:'numeric'}); };
 
-  const downloadPdf = async () => {
+    const downloadPdf = async () => {
     if (!window.html2canvas || !window.jspdf) return alert('PDF tools are still loading, try again.');
     const el = document.getElementById('payslip-inner');
     if (!el) return;
     setDownloading(true);
+    const oldRadius = el.style.borderRadius;
     try {
       if (document.fonts?.ready) await document.fonts.ready;
+      // Temporarily square corners for full-bleed PDF edges while keeping UI rounded
+      el.style.borderRadius = '0px';
       const w = el.offsetWidth;
       const h = el.offsetHeight;
       const canvas = await window.html2canvas(el, {
@@ -79,9 +82,11 @@ function Payslip({ p, staff, accounts, no, onClose }) {
     } catch (e) {
       alert('PDF export failed: ' + e.message);
     } finally {
+      el.style.borderRadius = oldRadius;
       setDownloading(false);
     }
   };
+
 
   const bonusVal = +p.bonus || 0;
 
