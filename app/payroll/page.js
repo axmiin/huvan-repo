@@ -4,8 +4,6 @@ import { sb } from '../../lib/supabase';
 import { f, dmy, today } from '../../lib/util';
 
 const OWNER = 'Ali Azeem, Manager';
-const Designation = 'Manager';
-
 
 const LOGO = '/Logo.png';
 const STAMP = '/stamp.png';
@@ -46,22 +44,51 @@ const monthBounds = (ym) => {
 };
 
 function Payslip({ p, staff, accounts, no, onClose }) {
+  const [downloading, setDownloading] = useState(false);
   const st = staff.find((x)=>x.id===p.staff_id)||{};
   const ac = accounts.find((x)=>x.id===p.account_id)||{};
   const monthLabel = (m) => { const [y,mo]=m.split('-'); return new Date(y,mo-1,1).toLocaleString('en-US',{month:'long',year:'numeric'}); };
-  const print = async () => {
-    if (!window.html2canvas) return alert('Still loading, try again.');
+
+  const downloadPdf = async () => {
+    if (!window.html2canvas || !window.jspdf) return alert('PDF tools are still loading, try again.');
     const el = document.getElementById('payslip-inner');
-    const c = await window.html2canvas(el, { scale:3, backgroundColor:'#fff', useCORS:true });
-    const a = document.createElement('a');
-    a.href = c.toDataURL('image/png');
-    a.download = 'Payslip-' + no.replace(/[^\w-]/g,'-') + '.png';
-    a.click();
+    if (!el) return;
+    setDownloading(true);
+    try {
+      if (document.fonts?.ready) await document.fonts.ready;
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      const canvas = await window.html2canvas(el, {
+        scale: 3,
+        backgroundColor: '#fff',
+        useCORS: true,
+        width: w,
+        height: h,
+        scrollX: 0,
+        scrollY: 0,
+      });
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({
+        unit: 'px',
+        format: [w, h],
+        orientation: w > h ? 'landscape' : 'portrait',
+        hotfixes: ['px_scaling'],
+      });
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, w, h);
+      pdf.save('Payslip-' + no.replace(/[^\w-]/g,'-') + '.pdf');
+    } catch (e) {
+      alert('PDF export failed: ' + e.message);
+    } finally {
+      setDownloading(false);
+    }
   };
+
+  const bonusVal = +p.bonus || 0;
 
   return (
     <>
       <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" async/>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" async/>
       <Modal title="Payslip" onClose={onClose}>
         <div id="payslip-inner" style={{ background:'#fff',borderRadius:20,width:'100%',maxWidth:400,overflow:'hidden',fontFamily:'system-ui,sans-serif' }}>
           {/* header */}
@@ -89,10 +116,12 @@ function Payslip({ p, staff, accounts, no, onClose }) {
               <span style={{ fontSize:13,color:'#5a4a42' }}>Basic salary</span>
               <span style={{ fontSize:13,fontWeight:600,color:'#1a1410' }}>MVR {f(p.basic_salary)}</span>
             </div>
-            {+p.bonus>0 && <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px 0',borderBottom:'1px solid #f5f2ef' }}>
+            <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px 0',borderBottom:'1px solid #f5f2ef' }}>
               <span style={{ fontSize:13,color:'#5a4a42' }}>Bonus</span>
-              <span style={{ fontSize:13,fontWeight:600,color:'#27ae60' }}>+ MVR {f(p.bonus)}</span>
-            </div>}
+              <span style={{ fontSize:13,fontWeight:600,color:bonusVal>0?'#27ae60':'#9a8880' }}>
+                {bonusVal>0 ? `+ MVR ${f(bonusVal)}` : '-'}
+              </span>
+            </div>
             {+p.deduction>0 && <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px 0',borderBottom:'1px solid #f5f2ef' }}>
               <span style={{ fontSize:13,color:'#5a4a42' }}>{p.note||'Deduction'}</span>
               <span style={{ fontSize:13,fontWeight:600,color:'#c0392b' }}>− MVR {f(p.deduction)}</span>
@@ -119,7 +148,7 @@ function Payslip({ p, staff, accounts, no, onClose }) {
         </div>
         <div style={{ display:'flex',gap:8,marginTop:14 }}>
           <Btn alt full onClick={onClose}>Close</Btn>
-          <Btn full onClick={print}>Download / Print</Btn>
+          <Btn full disabled={downloading} onClick={downloadPdf}>{downloading ? 'Saving PDF…' : 'Download PDF'}</Btn>
         </div>
       </Modal>
     </>
@@ -288,7 +317,7 @@ export default function Payroll() {
             return (<tr key={p.id}>
               <td>{monthLabel(p.pay_month)}</td><td>{st2.name}</td>
               <td className="n">{f(p.basic_salary)}</td>
-              <td className="n">{+p.bonus>0?f(p.bonus):'—'}</td>
+              <td className="n">{+p.bonus>0?f(p.bonus):'-'}</td>
               <td className="n">{+p.deduction>0?f(p.deduction):'—'}</td>
               <td className="n" style={{ fontWeight:600 }}>{f(p.net_pay)}</td>
               <td>{ac2.name}</td><td>{p.note||'—'}</td>
@@ -324,7 +353,13 @@ export default function Payroll() {
     </Modal>}
 
     {modal==='payment' && <Modal title="Record salary payment" onClose={()=>setModal(null)}>
-      <Field label="Staff member *">
+      <Field label="Month *"><input type="month" value={pf.pay_month} onChange={async e=>{
+        const nextMonth=e.target.value;
+        setPf(prev=>({...prev,pay_month:nextMonth}));
+        const bonus=await fetchMonthBonus(nextMonth);
+        setPf(prev=>prev.pay_month===nextMonth?{...prev,bonus:String(bonus)}:prev);
+      }} style={{ width:'100%',padding:'9px 12px',border:'1px solid var(--line)',borderRadius:10,background:'var(--bg)',color:'var(--ink)' }}/></Field>
+      <Field label="Staff name:">
         <Sel value={pf.staff_id} onChange={async e=>{
           const nextId=e.target.value;
           const targetMonth=pf.pay_month;
@@ -332,14 +367,8 @@ export default function Payroll() {
           setPf(prev=>({...prev,staff_id:nextId,basic_salary:s2?.salary??''}));
           const bonus=await fetchMonthBonus(targetMonth);
           setPf(prev=>prev.staff_id===nextId?{...prev,bonus:String(bonus)}:prev);
-        }}>{active.map(s=><option key={s.id} value={s.id}>{s.name} — {f(s.salary)}</option>)}</Sel>
+        }}>{active.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</Sel>
       </Field>
-      <Field label="Month *"><input type="month" value={pf.pay_month} onChange={async e=>{
-        const nextMonth=e.target.value;
-        setPf(prev=>({...prev,pay_month:nextMonth}));
-        const bonus=await fetchMonthBonus(nextMonth);
-        setPf(prev=>prev.pay_month===nextMonth?{...prev,bonus:String(bonus)}:prev);
-      }} style={{ width:'100%',padding:'9px 12px',border:'1px solid var(--line)',borderRadius:10,background:'var(--bg)',color:'var(--ink)' }}/></Field>
       <Row2>
         <Field label="Basic salary *"><Inp type="number" step="0.01" value={pf.basic_salary} onChange={e=>setPf({...pf,basic_salary:e.target.value})}/></Field>
         <Field label="Bonus"><Inp type="number" step="0.01" value={pf.bonus} onChange={e=>setPf({...pf,bonus:e.target.value})}/></Field>
