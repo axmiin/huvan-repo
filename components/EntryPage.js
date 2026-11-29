@@ -228,10 +228,9 @@ export default function EntryPage({
 
       .entry-reg-details {
         font-weight: 500;
-        overflow-wrap: break-word;
-        word-break: break-word;
-        white-space: normal;
-        line-height: 1.35;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .entry-reg-row:hover {
@@ -292,6 +291,12 @@ export default function EntryPage({
           padding-right: 0;
         }
 
+        .entry-reg-details {
+          white-space: normal;
+          overflow-wrap: break-word;
+          line-height: 1.35;
+        }
+
         .entry-col-desktop {
           display: none;
         }
@@ -327,18 +332,15 @@ export default function EntryPage({
         <h2 style={{ margin:0 }}>{title} list</h2>
         <span style={{ fontSize:11,color:'var(--muted)' }}>{list.length} {list.length === 1 ? 'entry' : 'entries'}</span>
       </div>
-      <div className="xt entry-reg-wrap" style={isExpenses ? { maxWidth: 380, width: '100%' } : undefined}>
-        <table
-          className="entry-reg-table"
-          style={isExpenses ? { maxWidth: 380 } : undefined}
-        >
+      <div className="xt entry-reg-wrap">
+        <table className="entry-reg-table">
           <thead>
             <tr>
               <th style={{ width: 64 }}>Date</th>
               <th>Details</th>
-              {!hideCategory && <th className="entry-col-desktop" style={{ width: 92 }}>Category</th>}
-              {!hideAccount && <th className="entry-col-desktop" style={{ width: 76 }}>Account</th>}
-              <th style={{ width: 78, textAlign: 'right' }}>Amount</th>
+              {!hideCategory && <th className="entry-col-desktop" style={{ width: 110 }}>Category</th>}
+              {!hideAccount && <th className="entry-col-desktop" style={{ width: 105 }}>Account</th>}
+              <th style={{ width: 84, textAlign: 'right' }}>Amount</th>
               <th style={{ width: 24 }}></th>
             </tr>
           </thead>
@@ -350,14 +352,14 @@ export default function EntryPage({
                   <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)', fontWeight: 500 }}>{fmtShortDate(x.entry_date)}</td>
                   <td className="entry-reg-details">{x.details}</td>
                   {!hideCategory && (
-                    <td className="entry-col-desktop" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <td className="entry-col-desktop" style={{ whiteSpace: 'nowrap' }}>
                       {x.category && (
                         <span className="entry-reg-badge" style={badgeStyle}>{x.category}</span>
                       )}
                     </td>
                   )}
                   {!hideAccount && (
-                    <td className="entry-col-desktop" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--muted)', fontSize: 12 }}>{acctName}</td>
+                    <td className="entry-col-desktop" style={{ whiteSpace: 'nowrap', color: 'var(--muted)', fontSize: 12 }}>{acctName}</td>
                   )}
                   <td className="n" style={{ textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>{f(x.a)}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
