@@ -67,10 +67,19 @@ export default function EntryPage({
   const [localOpen, setLocalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [acctFilter, setAcctFilter] = useState('all');
+  const [isMobile, setIsMobile] = useState(false);
   const [form, setForm] = useState({ entry_date: today(), details: '', category: '', amount: '', account_id: '' });
 
   const isOpen = open !== undefined ? open : localOpen;
   const close = () => { setErr(''); onClose ? onClose() : setLocalOpen(false); };
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 640px)');
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
 
   const load = async () => {
     const queries = [
@@ -182,8 +191,9 @@ export default function EntryPage({
     ? { background: 'rgba(192, 57, 43, 0.12)', color: '#c0392b' }
     : { background: 'rgba(39, 174, 96, 0.14)', color: '#27ae60' };
 
-  const visibleCols = 4 + (hideCategory ? 0 : 1) + (hideAccount ? 0 : 1);
-  const compactMode = hideCategory && hideAccount;
+  const visibleCols = isMobile
+    ? 4
+    : 4 + (hideCategory ? 0 : 1) + (hideAccount ? 0 : 1);
 
   return (<>
     <style>{`
@@ -196,11 +206,6 @@ export default function EntryPage({
         width: 100%;
         border-collapse: collapse;
         font-size: 13px;
-      }
-
-      .entry-reg-table.is-compact {
-        table-layout: fixed;
-        min-width: 0 !important;
       }
 
       .entry-reg-table th {
@@ -286,6 +291,10 @@ export default function EntryPage({
         .entry-reg-table td:last-child {
           padding-right: 0;
         }
+
+        .entry-col-desktop {
+          display: none;
+        }
       }
     `}</style>
 
@@ -320,15 +329,15 @@ export default function EntryPage({
       </div>
       <div className="xt entry-reg-wrap" style={isExpenses ? { maxWidth: 380, width: '100%' } : undefined}>
         <table
-          className={`entry-reg-table${compactMode ? ' is-compact' : ''}`}
+          className="entry-reg-table"
           style={isExpenses ? { maxWidth: 380 } : undefined}
         >
           <thead>
             <tr>
               <th style={{ width: 64 }}>Date</th>
               <th>Details</th>
-              {!hideCategory && <th style={{ width: 92 }}>Category</th>}
-              {!hideAccount && <th style={{ width: 76 }}>Account</th>}
+              {!hideCategory && <th className="entry-col-desktop" style={{ width: 92 }}>Category</th>}
+              {!hideAccount && <th className="entry-col-desktop" style={{ width: 76 }}>Account</th>}
               <th style={{ width: 78, textAlign: 'right' }}>Amount</th>
               <th style={{ width: 24 }}></th>
             </tr>
@@ -341,14 +350,14 @@ export default function EntryPage({
                   <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)', fontWeight: 500 }}>{fmtShortDate(x.entry_date)}</td>
                   <td className="entry-reg-details">{x.details}</td>
                   {!hideCategory && (
-                    <td style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <td className="entry-col-desktop" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {x.category && (
                         <span className="entry-reg-badge" style={badgeStyle}>{x.category}</span>
                       )}
                     </td>
                   )}
                   {!hideAccount && (
-                    <td style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--muted)', fontSize: 12 }}>{acctName}</td>
+                    <td className="entry-col-desktop" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--muted)', fontSize: 12 }}>{acctName}</td>
                   )}
                   <td className="n" style={{ textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>{f(x.a)}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
