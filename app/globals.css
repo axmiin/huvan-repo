@@ -76,6 +76,8 @@ td a{cursor:pointer;color:var(--muted)}
   .top button{margin:0;padding:6px}
   main{padding:14px 12px 32px}
   .two{grid-template-columns:minmax(0,1fr)}
+  input,select,textarea{font-size:16px}
 }
+
 .login input{font-size:16px}
 
