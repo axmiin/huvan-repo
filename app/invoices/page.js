@@ -1,1118 +1,360 @@
 'use client';
-import { useEffect, useState, useRef, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { sb } from '../../lib/supabase';
-import { f, today } from '../../lib/util';
-import ReceiptScanner from '../../components/ReceiptScanner';
+import { f, dmy, today } from '../../lib/util';
 
-const LOGO = '/logo.png';
+const OWNER = 'Ali Azeem, Manager';
+
+const LOGO = '/Logo.png';
 const STAMP = '/stamp.png';
 
-// ── helpers ──────────────────────────────────────────────
-const num = (v) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
-const fmtDate = (v) => { if (!v) return ''; const [y, m, d] = v.split('-'); return `${d}/${m}/${y}`; };
-const fmtDateShort = (v) => { if (!v) return ''; const [y, m, d] = v.split('-'); return `${d}/${m}/${y.slice(-2)}`; };
-const todayStr = () => today();
-
-const nextNo = (saved, type) => {
-  const prefix = type === 'quotation' ? 'QT' : 'HV';
-  const y = new Date().getFullYear();
-  const max = saved
-    .filter((s) => (s.type || 'invoice') === type)
-    .reduce((mx, s) => {
-      const m = new RegExp('^' + prefix + '(\\d{4})\\/(\\d+)$').exec(s.no || '');
-      return m && +m[1] === y ? Math.max(mx, +m[2]) : mx;
-    }, 0);
-  return prefix + y + '/' + String(max + 1).padStart(3, '0');
-};
-
-const docTotal = (s) => ((s?.data || s)?.items || []).reduce((t, it) => t + num(it.q) * num(it.r), 0);
-const docStatus = (s) => ((s?.data || s)?.status === 'paid' ? 'paid' : 'open');
-
-const inputFieldStyle = {
-  width: '100%',
-  padding: '9px 11px',
-  border: '1px solid #cfc6be',
-  borderRadius: 10,
-  background: '#faf8f5',
-  color: '#1c1917',
-  boxSizing: 'border-box',
-};
-
-// ── small UI pieces ───────────────────────────────────────
-const EyeIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-    <circle cx="12" cy="12" r="3" />
-  </svg>
-);
-
-const Inp = ({ style: s, ...p }) => (
-  <input
-    style={{
-      ...inputFieldStyle,
-      ...s,
-    }}
-    {...p}
-  />
-);
-
-const Btn = ({ alt, danger, style: s, ...p }) => (
-  <button
-    type="button"
-    style={{
-      margin: 0,
-      padding: '9px 15px',
-      background: danger ? '#c0392b' : alt ? 'transparent' : 'var(--accent)',
-      color: danger ? '#fff' : alt ? 'var(--ink)' : 'var(--on)',
-      border: alt ? '1px solid var(--line)' : 'none',
-      borderRadius: 10,
-      font: 'inherit',
-      fontWeight: 600,
-      fontSize: 13,
-      cursor: 'pointer',
-      display: 'inline-flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 6,
-      ...s,
-    }}
-    {...p}
-  />
-);
-
-const Field = ({ label, children, style: s }) => (
-  <div style={{ marginBottom: 11, ...s }}>
-    <label
-      style={{
-        display: 'block',
-        fontSize: 11,
-        fontWeight: 600,
-        letterSpacing: '.02em',
-        color: 'var(--muted)',
-        marginBottom: 4,
-      }}
-    >
-      {label}
-    </label>
-    {children}
-  </div>
-);
-
-// ── modal ─────────────────────────────────────────────────
-const Modal = ({ title, subtitle, onClose, children, wide }) => (
-  <div
-    style={{
-      position: 'fixed',
-      inset: 0,
-      background: 'rgba(15, 15, 15, 0.55)',
-      backdropFilter: 'blur(3px)',
-      zIndex: 60,
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: 16,
-    }}
-    onClick={(e) => e.target === e.currentTarget && onClose()}
-  >
-    <div
-      style={{
-        background: 'var(--panel)',
-        border: '1px solid var(--line)',
-        borderRadius: 18,
-        padding: 20,
-        width: '100%',
-        maxWidth: wide ? 860 : 460,
-        maxHeight: '92vh',
-        overflowY: 'auto',
-        boxShadow: '0 20px 50px rgba(0,0,0,0.22)',
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
-        <div>
-          <div style={{ fontSize: 16, fontWeight: 700 }}>{title}</div>
-          {subtitle && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{subtitle}</div>}
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          style={{
-            margin: 0,
-            width: 30,
-            height: 30,
-            borderRadius: 8,
-            background: '#faf8f5',
-            border: '1px solid #cfc6be',
-            color: '#57534e',
-            cursor: 'pointer',
-            fontSize: 15,
-            lineHeight: 1,
-          }}
-        >
-          ✕
-        </button>
+const Modal = ({ title, onClose, children }) => (
+  <div style={{ position:'fixed',inset:0,background:'rgba(0,0,0,0.45)',zIndex:50,display:'flex',alignItems:'flex-end',justifyContent:'center' }}
+    onClick={(e)=>e.target===e.currentTarget&&onClose()}>
+    <div style={{ background:'#f0ece8',borderRadius:'16px 16px 0 0',padding:20,width:'100%',maxWidth:440,
+      paddingBottom:'calc(20px + env(safe-area-inset-bottom))',maxHeight:'90vh',overflowY:'auto' }}>
+      <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14 }}>
+        <span style={{ fontSize:16,fontWeight:600 }}>{title}</span>
+        <button onClick={onClose} style={{ margin:0,padding:6,background:'none',border:'none',color:'var(--muted)',cursor:'pointer',fontSize:20,lineHeight:1 }}>✕</button>
       </div>
       {children}
     </div>
   </div>
 );
+const Field = ({ label, children }) => (
+  <div style={{ marginBottom:10 }}>
+    <label style={{ display:'block',fontSize:12,fontWeight:500,color:'var(--muted)',marginBottom:4 }}>{label}</label>
+    {children}
+  </div>
+);
+const Inp = (p) => <input style={{ width:'100%',padding:'9px 12px',border:'1px solid var(--line)',borderRadius:10,background:'var(--bg)',color:'var(--ink)' }} {...p}/>;
+const Sel = ({ children,...p }) => <select style={{ width:'100%',padding:'9px 12px',border:'1px solid var(--line)',borderRadius:10,background:'var(--bg)',color:'var(--ink)' }} {...p}>{children}</select>;
+const Btn = ({ alt,full,style:s,...p }) => <button style={{ margin:0,background:alt?'transparent':'var(--accent)',color:alt?'var(--ink)':'var(--on)',border:alt?'1px solid var(--line)':'none',borderRadius:10,padding:'10px 16px',font:'inherit',fontWeight:600,cursor:'pointer',width:full?'100%':'auto',...s }} {...p}/>;
+const Row2 = ({ children,style:s }) => <div style={{ display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,...s }}>{children}</div>;
+const initM = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
 
-// ── invoice / quotation sheet (A4 proportions, always white) ──
-function Sheet({ doc, scale = 1 }) {
-  const { no, date, cust, items, type } = doc;
-  const isQuote = type === 'quotation';
-  const rows = useMemo(() => items.filter((it) => it.d || num(it.r)), [items]);
-  const total = rows.reduce((s, it) => s + num(it.q) * num(it.r), 0);
-  const blanks = Math.max(1, 5 - rows.length);
-
-  return (
-    <div
-      id="doc-sheet"
-      style={{
-        position: 'relative',
-        width: 794,
-        height: 1123,
-        background: '#fff',
-        color: '#000',
-        fontFamily: "'Poppins',system-ui,sans-serif",
-        fontSize: 13,
-        overflow: 'hidden',
-        flexShrink: 0,
-        transform: `scale(${scale})`,
-        transformOrigin: 'top left',
-      }}
-    >
-      <div style={{ position: 'absolute', left: 0, top: 0, width: 2, height: 835, background: '#d8d0cb' }} />
-      <div style={{ position: 'absolute', right: 35, bottom: 43, width: 2, height: 396, background: '#d8d0cb' }} />
-      <div style={{ position: 'absolute', left: 0, top: 140, width: 470, borderTop: '1.5px solid #d8d0cb' }} />
-      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 43, background: '#634029' }} />
-
-      <img src={LOGO} alt="Huvan Café" style={{ position: 'absolute', left: 90, top: 20, width: 104, height: 104, objectFit: 'cover' }} />
-
-      <div style={{ position: 'absolute', right: 70, top: 40, color: '#7b6558', fontWeight: 500, fontSize: 13, lineHeight: '20px', textAlign: 'right' }}>
-        +960 9977314 / +960 7718858<br />
-        huvancafe@gmail.com<br />
-        Sh. Funadhoo, Riyal<br />
-        Republic of Maldives
-      </div>
-
-      <div style={{ position: 'absolute', right: 70, top: 162, textAlign: 'right', lineHeight: '27px', fontSize: 14 }}>
-        Date: {fmtDate(date)}<br />
-        {isQuote ? 'Quotation No' : 'Invoice No'}: {no}
-      </div>
-
-      <div style={{ position: 'absolute', left: 0, right: 0, top: 206, textAlign: 'center', fontFamily: "Calibri,Carlito,'Trebuchet MS',sans-serif", fontWeight: 700, fontSize: 18, letterSpacing: '.04em' }}>
-        {isQuote ? 'QUOTATION' : 'INVOICE'}
-      </div>
-
-      <div style={{ position: 'absolute', left: 96, right: 70, top: 246 }}>
-        <div style={{ fontSize: 14, marginBottom: 5 }}>
-          <b>Customer</b>: {cust}
-        </div>
-
-        <table style={{ borderCollapse: 'separate', borderSpacing: 0, width: '100%', fontFamily: "Calibri,Carlito,'Trebuchet MS',sans-serif", fontSize: 15 }}>
-          <thead>
-            <tr>
-              {['#', 'Description', 'Qty', 'Rate', 'Total'].map((h, i) => (
-                <th
-                  key={h}
-                  style={{
-                    border: '0',
-                    borderRight: '1px solid #bbb',
-                    borderBottom: '1px solid #bbb',
-                    borderTop: '1px solid #bbb',
-                    padding: '0 8px',
-                    height: 23,
-                    fontWeight: 700,
-                    textAlign: i === 0 || i > 1 ? 'center' : 'left',
-                    ...(i === 0 ? { borderLeft: '1px solid #bbb', width: 44 } : i === 2 ? { width: 88 } : i === 3 ? { width: 78 } : i === 4 ? { width: 89, borderRight: '1px solid #bbb' } : {}),
-                  }}
-                >
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-
-          <tbody>
-            {rows.map((it, idx) => {
-              const t = num(it.q) * num(it.r);
-              const bg = idx % 2 === 0 ? '#fff' : '#ececec';
-              return (
-                <tr key={idx}>
-                  {[idx + 1, it.d, f(num(it.q)), f(num(it.r)), f(t)].map((v, ci) => (
-                    <td
-                      key={ci}
-                      style={{
-                        border: 0,
-                        borderRight: '1px solid #bbb',
-                        borderBottom: '1px solid #bbb',
-                        padding: '0 8px',
-                        height: 23,
-                        background: bg,
-                        textAlign: ci === 0 || ci > 1 ? 'right' : 'left',
-                        ...(ci === 0 ? { borderLeft: '1px solid #bbb', textAlign: 'center' } : {}),
-                      }}
-                    >
-                      {v}
-                    </td>
-                  ))}
-                </tr>
-              );
-            })}
-
-            {Array.from({ length: blanks }).map((_, i) => (
-              <tr key={'b' + i}>
-                {[0, 1, 2, 3, 4].map((ci) => (
-                  <td
-                    key={ci}
-                    style={{
-                      border: 0,
-                      borderRight: '1px solid #bbb',
-                      borderBottom: '1px solid #bbb',
-                      height: 23,
-                      background: i % 2 === 0 && rows.length % 2 === 0 ? '#fff' : i % 2 === 0 ? '#ececec' : '#fff',
-                      ...(ci === 0 ? { borderLeft: '1px solid #bbb' } : {}),
-                    }}
-                  />
-                ))}
-              </tr>
-            ))}
-
-            <tr>
-              <td style={{ border: 0, background: '#fff' }} />
-              <td style={{ border: 0, background: '#fff' }} />
-              <td style={{ border: 0, borderRight: '1px solid #bbb', background: '#fff' }} />
-              <td style={{ border: 0, borderRight: '1px solid #bbb', borderBottom: '1px solid #bbb', textAlign: 'center', fontWeight: 700, padding: '0 8px', height: 23 }}>
-                Total
-              </td>
-              <td style={{ border: 0, borderRight: '1px solid #bbb', borderBottom: '1px solid #bbb', textAlign: 'right', fontWeight: 700, padding: '0 8px', height: 23 }}>
-                {f(total)}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div style={{ fontSize: 14, lineHeight: '27px', marginTop: 4 }}>Stamp:</div>
-        <div style={{ height: 41, position: 'relative', marginBottom: 4 }}>
-          <img src={STAMP} alt="Stamp" style={{ position: 'absolute', left: 73, top: -24, width: 81, height: 81, objectFit: 'contain' }} />
-        </div>
-        <div style={{ fontSize: 14, lineHeight: '27px' }}>Account Details:</div>
-        <div style={{ fontSize: 14, lineHeight: '27px' }}>Account Name: Huvan Café</div>
-        <div style={{ fontSize: 14, lineHeight: '27px' }}>Account Number: 7770000157347</div>
-        {isQuote && <div style={{ fontSize: 12, color: '#888', marginTop: 12, fontStyle: 'italic' }}>This quotation is valid for 30 days from the date above.</div>}
-      </div>
-    </div>
-  );
-}
-
-// ── item row ──────────────────────────────────────────────
-function ItemRow({ item, idx, onChange, onDelete }) {
-  const lineTotal = num(item.q) * num(item.r);
-  return (
-    <div style={{ paddingBottom: 8, marginBottom: 8, borderBottom: '1px dashed var(--line)' }}>
-      <div className="invoice-items-row" style={{ display: 'grid', gridTemplateColumns: '1fr 64px 82px 30px', gap: 6, alignItems: 'center' }}>
-        <Inp
-          value={item.d}
-          maxLength={50}
-          onChange={(e) => onChange(idx, 'd', e.target.value)}
-          placeholder={`Item ${idx + 1} description`}
-        />
-        <Inp
-          type="number"
-          step="any"
-          min="0"
-          value={item.q}
-          onChange={(e) => onChange(idx, 'q', e.target.value)}
-          style={{ textAlign: 'right', padding: '9px 6px' }}
-        />
-        <Inp
-          type="number"
-          step="any"
-          min="0"
-          value={item.r}
-          onChange={(e) => onChange(idx, 'r', e.target.value)}
-          style={{ textAlign: 'right', padding: '9px 6px' }}
-        />
-        <button
-          type="button"
-          onClick={() => onDelete(idx)}
-          title="Remove item"
-          style={{
-            margin: 0,
-            padding: 0,
-            height: 36,
-            background: '#faf8f5',
-            border: '1px solid #cfc6be',
-            borderRadius: 9,
-            cursor: 'pointer',
-            color: '#57534e',
-            fontSize: 15,
-          }}
-        >
-          ×
-        </button>
-      </div>
-      {lineTotal > 0 && (
-        <div style={{ textAlign: 'right', fontSize: 11, color: 'var(--muted)', marginTop: 3, paddingRight: 36 }}>
-          Subtotal: <b style={{ color: 'var(--ink)' }}>MVR {f(lineTotal)}</b>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ── main page ─────────────────────────────────────────────
-export default function Invoices() {
-  const blankDoc = (type, saved) => ({
-    id: null,
-    type,
-    status: 'open',
-    no: nextNo(saved, type),
-    date: todayStr(),
-    cust: '',
-    items: [{ d: '', q: 1, r: 0 }],
-  });
-
-  const [saved, setSaved] = useState([]);
-  const [doc, setDoc] = useState(null);
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [modal, setModal] = useState(null);
-  const [filter, setFilter] = useState('all');
-  const [search, setSearch] = useState('');
-  const [err, setErr] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [dirty, setDirty] = useState(false);
-  const previewRef = useRef(null);
-  const [previewScale, setPreviewScale] = useState(1);
-
-  const load = async () => {
-    const r = await sb.from('invoices').select('*').order('created_at', { ascending: false });
-    if (r.data) setSaved(r.data);
+const monthBounds = (ym) => {
+  const [y, m] = ym.split('-').map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  const padM = String(m).padStart(2, '0');
+  return {
+    start: `${y}-${padM}-01`,
+    end: `${y}-${padM}-${String(lastDay).padStart(2, '0')}`,
   };
+};
 
-  useEffect(() => {
-    load().then(() => {
-      setSaved((prev) => {
-        setDoc(blankDoc('invoice', prev));
-        return prev;
-      });
-    });
-  }, []);
-
-  const setItems = (items) => {
-    setDirty(true);
-    setDoc((d) => ({ ...d, items }));
+function Payslip({ p, staff, accounts, no, onClose }) {
+  const st = staff.find((x)=>x.id===p.staff_id)||{};
+  const ac = accounts.find((x)=>x.id===p.account_id)||{};
+  const monthLabel = (m) => { const [y,mo]=m.split('-'); return new Date(y,mo-1,1).toLocaleString('en-US',{month:'long',year:'numeric'}); };
+  const print = async () => {
+    if (!window.html2canvas) return alert('Still loading, try again.');
+    const el = document.getElementById('payslip-inner');
+    const c = await window.html2canvas(el, { scale:3, backgroundColor:'#fff', useCORS:true });
+    const a = document.createElement('a');
+    a.href = c.toDataURL('image/png');
+    a.download = 'Payslip-' + no.replace(/[^\w-]/g,'-') + '.png';
+    a.click();
   };
-
-  const setField = (k) => (e) => {
-    setDirty(true);
-    setDoc((d) => ({ ...d, [k]: e.target.value }));
-  };
-
-  const changeItem = (idx, key, val) => {
-    const items = doc.items.map((it, i) => (i === idx ? { ...it, [key]: val } : it));
-    setItems(items);
-  };
-
-  const addItem = () => setItems([...doc.items, { d: '', q: 1, r: 0 }]);
-
-  const delItem = (idx) => {
-    const items = doc.items.filter((_, i) => i !== idx);
-    setItems(items.length ? items : [{ d: '', q: 1, r: 0 }]);
-  };
-
-  const applyScannedReceipt = ({ items, date, customer }) => {
-    setDirty(true);
-    setErr('');
-    setDoc((d) => {
-      const existingNonEmpty = d.items.filter((it) => it.d.trim() || num(it.r) > 0);
-      return {
-        ...d,
-        date: date || d.date,
-        cust: d.cust.trim() ? d.cust : (customer || d.cust),
-        items: existingNonEmpty.length ? [...existingNonEmpty, ...items] : items,
-      };
-    });
-  };
-
-  const saveDoc = async () => {
-    if (!doc.cust.trim()) return setErr('Enter a customer name.');
-    setSaving(true);
-
-    const status = doc.status || 'open';
-    const data = {
-      no: doc.no,
-      type: doc.type || 'invoice',
-      status,
-      date: doc.date,
-      cust: doc.cust,
-      items: doc.items.map((it) => ({ d: it.d, q: num(it.q), r: num(it.r) })),
-      ts: Date.now(),
-    };
-
-    const id = doc.id || 'doc' + Date.now();
-
-    const r = doc.id
-      ? await sb.from('invoices').update({ data, no: doc.no, type: doc.type || 'invoice' }).eq('id', id)
-      : await sb.from('invoices').insert({ id, no: doc.no, type: doc.type || 'invoice', data });
-
-    setSaving(false);
-    if (r.error) return setErr(r.error.message);
-
-    setErr('');
-    setDirty(false);
-    setDoc((d) => ({ ...d, id, status }));
-    load();
-  };
-
-  const openDoc = (s, openPreview = false) => {
-    const d = s.data || s;
-    setDoc({
-      id: s.id,
-      type: s.type || 'invoice',
-      status: docStatus(s),
-      no: d.no || s.no,
-      date: d.date,
-      cust: d.cust,
-      items: d.items || [{ d: '', q: 1, r: 0 }],
-    });
-    setErr('');
-    setDirty(false);
-    if (openPreview) {
-      setModal('preview');
-    } else {
-      setEditorOpen(true);
-    }
-  };
-
-  const deleteDoc = async (id, e) => {
-    e.stopPropagation();
-    if (!confirm('Delete this document?')) return;
-    await sb.from('invoices').delete().eq('id', id);
-    if (doc?.id === id) {
-      setDoc(blankDoc(doc.type || 'invoice', saved.filter((x) => x.id !== id)));
-      setDirty(false);
-    }
-    load();
-  };
-
-  const newDoc = (type = 'invoice') => {
-    setDoc(blankDoc(type, saved));
-    setErr('');
-    setDirty(false);
-    setEditorOpen(true);
-  };
-
-  const switchDocType = (type) => {
-    if ((doc.type || 'invoice') === type) return;
-    setDirty(true);
-    setDoc((d) => ({ ...d, type, no: d.id ? d.no : nextNo(saved, type) }));
-  };
-
-  useEffect(() => {
-    if (modal !== 'preview' || !previewRef.current) return;
-    const el = previewRef.current;
-    const update = () => setPreviewScale(Math.min(1, el.clientWidth / 794));
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [modal]);
-
-  const downloadPDF = async () => {
-    const el = document.getElementById('doc-sheet');
-    if (!el || !window.html2canvas || !window.jspdf) {
-      alert('PDF tools are still loading. Please try again.');
-      return;
-    }
-
-    const btn = document.getElementById('pdf-btn');
-    const old = btn?.textContent;
-    if (btn) {
-      btn.textContent = 'Preparing…';
-      btn.disabled = true;
-    }
-
-    const oldTransform = el.style.transform;
-
-    try {
-      if (document.fonts?.ready) await document.fonts.ready;
-      el.style.transform = 'none';
-
-      const c = await window.html2canvas(el, {
-        scale: 2,
-        backgroundColor: '#fff',
-        width: 794,
-        height: 1123,
-        scrollX: 0,
-        scrollY: 0,
-      });
-
-      const pdf = new window.jspdf.jsPDF({
-        unit: 'mm',
-        format: 'a4',
-        orientation: 'portrait',
-      });
-
-      pdf.addImage(c.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, 210, 297);
-      pdf.save((doc.no || 'document').replace(/[^\w-]+/g, '-') + '.pdf');
-    } catch (e) {
-      alert('PDF failed: ' + e.message);
-    } finally {
-      el.style.transform = oldTransform;
-      if (btn) {
-        btn.textContent = old;
-        btn.disabled = false;
-      }
-    }
-  };
-
-  const currentTotal = useMemo(
-    () => (doc ? doc.items.reduce((s, it) => s + num(it.q) * num(it.r), 0) : 0),
-    [doc]
-  );
-
-  const stats = useMemo(() => {
-    let outstanding = 0;
-    let collected = 0;
-    let openCount = 0;
-    saved.forEach((s) => {
-      const t = docTotal(s);
-      if (docStatus(s) === 'paid') {
-        collected += t;
-      } else {
-        outstanding += t;
-        openCount += 1;
-      }
-    });
-    return { outstanding, collected, openCount };
-  }, [saved]);
-
-  const filtered = useMemo(
-    () =>
-      saved.filter((s) => {
-        const matchType = filter === 'all' || (s.type || 'invoice') === filter;
-        const d = s.data || {};
-        const matchSearch =
-          !search ||
-          (d.cust || '').toLowerCase().includes(search.toLowerCase()) ||
-          (s.no || '').toLowerCase().includes(search.toLowerCase());
-        return matchType && matchSearch;
-      }),
-    [saved, filter, search]
-  );
-
-  const typeLabel = (t) => (t === 'quotation' ? 'Quotation' : 'Invoice');
-
-  const typeBadge = (t) => ({
-    background: t === 'quotation' ? 'rgba(26, 95, 168, 0.12)' : 'rgba(59, 109, 17, 0.12)',
-    color: t === 'quotation' ? '#1a5fa8' : '#3b6d11',
-  });
-
-  if (!doc) return <p className="muted">Loading…</p>;
 
   return (
     <>
-      <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" async />
-      <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" async />
-
-      <style>{`
-        .inv-header {
-          margin-bottom: 12px;
-        }
-
-        .inv-stats {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 10px;
-          margin-bottom: 14px;
-        }
-
-        .inv-stat-pill {
-          background: var(--panel);
-          border: 1px solid var(--line);
-          border-radius: 14px;
-          padding: 11px 13px;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 8px;
-          min-width: 0;
-        }
-
-        .inv-stat-val {
-          font-size: 16px;
-          font-weight: 700;
-          margin-top: 2px;
-          white-space: nowrap;
-        }
-
-        .invoice-layout {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr);
-          gap: 16px;
-          align-items: start;
-        }
-
-        .invoice-layout.is-expanded {
-          grid-template-columns: 380px minmax(0, 1fr);
-        }
-
-        .inv-seg {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 4px;
-          padding: 4px;
-          background: #faf8f5;
-          border: 1px solid #cfc6be;
-          border-radius: 11px;
-          margin-bottom: 14px;
-        }
-
-        .inv-seg button {
-          margin: 0;
-          padding: 7px 10px;
-          border: none;
-          border-radius: 8px;
-          font: inherit;
-          font-size: 12px;
-          font-weight: 600;
-          cursor: pointer;
-        }
-
-        .inv-items-box {
-          background: #fdfcfa;
-          border: 1px solid #ded7cf;
-          border-radius: 12px;
-          padding: 10px;
-          margin-top: 12px;
-        }
-
-        .invoice-date-input {
-          width: 100%;
-          min-width: 0;
-          box-sizing: border-box;
-          display: block;
-          min-height: 38px;
-          -webkit-appearance: none;
-          appearance: none;
-        }
-
-        .invoice-sheet-frame {
-          width: 100%;
-          position: relative;
-          overflow: hidden;
-          background: #fff;
-          border-radius: 10px;
-          border: 1px solid var(--line);
-          box-shadow: 0 8px 24px rgba(0,0,0,0.08);
-        }
-
-        .inv-row:hover {
-          background: var(--bg);
-        }
-
-        .inv-icon-btn {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          padding: 4px;
-          border-radius: 6px;
-          color: var(--muted);
-          cursor: pointer;
-          text-decoration: none;
-        }
-
-        .inv-icon-btn:hover {
-          color: var(--ink);
-          background: var(--panel);
-        }
-
-        @media (max-width: 840px) {
-          .invoice-layout,
-          .invoice-layout.is-expanded {
-            grid-template-columns: minmax(0, 1fr) !important;
-          }
-
-          .inv-stats {
-            gap: 8px;
-          }
-
-          .inv-stat-pill {
-            padding: 10px 11px;
-          }
-
-          .inv-stat-val {
-            font-size: 14px;
-          }
-
-          .invoice-form-card,
-          .invoice-saved-card {
-            min-width: 0;
-            width: 100%;
-          }
-
-          .invoice-items-row {
-            grid-template-columns: minmax(0, 1fr) 56px 72px 28px !important;
-            gap: 5px !important;
-          }
-
-          .invoice-preview-actions {
-            grid-template-columns: 1fr !important;
-          }
-        }
-      `}</style>
-
-      {/* ── clean page title ── */}
-      <div className="inv-header">
-        <h1 style={{ margin: 0 }}>Invoices &amp; Quotations</h1>
-      </div>
-
-      {/* ── level 2-col summary strip: Outstanding & Collected ── */}
-      <div className="inv-stats">
-        <div className="inv-stat-pill">
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', whiteSpace: 'nowrap' }}>
-              Outstanding ({stats.openCount})
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" async/>
+      <Modal title="Payslip" onClose={onClose}>
+        <div id="payslip-inner" style={{ background:'#fff',borderRadius:20,width:'100%',maxWidth:400,overflow:'hidden',fontFamily:'system-ui,sans-serif' }}>
+          {/* header */}
+          <div style={{ background:'#8A7356',padding:'20px 24px',display:'flex',justifyContent:'space-between',alignItems:'flex-start' }}>
+            <div>
+              <img src={LOGO} alt="Logo" style={{ width:40,height:40,borderRadius:10,objectFit:'cover',marginBottom:12 }}/>
+              <div style={{ fontSize:18,fontWeight:700,color:'#fff',letterSpacing:'-.02em' }}>{st.name}</div>
+              <div style={{ fontSize:13,color:'rgba(255,255,255,0.7)',marginTop:2 }}>{st.position}</div>
             </div>
-            <div className="inv-stat-val">MVR {f(stats.outstanding)}</div>
-          </div>
-          <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 20, background: 'rgba(192, 57, 43, 0.12)', color: '#c0392b', flexShrink: 0 }}>
-            Open
-          </span>
-        </div>
-
-        <div className="inv-stat-pill">
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', whiteSpace: 'nowrap' }}>
-              Collected
+            <div style={{ textAlign:'right' }}>
+              <div style={{ fontSize:11,color:'rgba(255,255,255,0.7)',fontWeight:600,letterSpacing:'.06em',textTransform:'uppercase',marginBottom:4 }}>Payslip</div>
+              <div style={{ fontSize:13,fontWeight:600,color:'#fff' }}>{no}</div>
+              <div style={{ fontSize:12,color:'rgba(255,255,255,0.65)',marginTop:2 }}>{monthLabel(p.pay_month)}</div>
             </div>
-            <div className="inv-stat-val">MVR {f(stats.collected)}</div>
           </div>
-          <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 20, background: 'rgba(39, 174, 96, 0.14)', color: '#27ae60', flexShrink: 0 }}>
-            Paid
-          </span>
-        </div>
-      </div>
-
-      <div className={`invoice-layout ${editorOpen ? 'is-expanded' : ''}`}>
-        {/* ── expandable editor card ── */}
-        {editorOpen && (
-          <div className="card invoice-form-card">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontWeight: 700, fontSize: 15 }}>
-                  {doc.id ? 'Edit ' + typeLabel(doc.type) : 'New ' + typeLabel(doc.type)}
-                </span>
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 600,
-                    padding: '2px 8px',
-                    borderRadius: 20,
-                    background: doc.id && !dirty ? 'rgba(39, 174, 96, 0.14)' : '#faf8f5',
-                    color: doc.id && !dirty ? '#27ae60' : '#57534e',
-                    border: '1px solid #cfc6be',
-                  }}
-                >
-                  {doc.id ? (dirty ? 'Unsaved' : 'Saved') : 'Draft'}
-                </span>
+          {/* net pay */}
+          <div style={{ padding:'20px 24px',background:'#faf8f6',borderBottom:'1px solid #f0ede9' }}>
+            <div style={{ fontSize:11,color:'#9a8880',fontWeight:600,letterSpacing:'.06em',textTransform:'uppercase',marginBottom:6 }}>Net pay</div>
+            <div style={{ fontSize:32,fontWeight:700,color:'#1a1410',letterSpacing:'-.03em' }}>MVR {f(p.net_pay)}</div>
+          </div>
+          {/* breakdown */}
+          <div style={{ padding:'20px 24px',background:'#fff' }}>
+            <div style={{ fontSize:11,color:'#9a8880',fontWeight:600,letterSpacing:'.06em',textTransform:'uppercase',marginBottom:12 }}>Breakdown</div>
+            <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px 0',borderBottom:'1px solid #f5f2ef' }}>
+              <span style={{ fontSize:13,color:'#5a4a42' }}>Basic salary</span>
+              <span style={{ fontSize:13,fontWeight:600,color:'#1a1410' }}>MVR {f(p.basic_salary)}</span>
+            </div>
+            {+p.bonus>0 && <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px 0',borderBottom:'1px solid #f5f2ef' }}>
+              <span style={{ fontSize:13,color:'#5a4a42' }}>Bonus</span>
+              <span style={{ fontSize:13,fontWeight:600,color:'#27ae60' }}>+ MVR {f(p.bonus)}</span>
+            </div>}
+            {+p.deduction>0 && <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px 0',borderBottom:'1px solid #f5f2ef' }}>
+              <span style={{ fontSize:13,color:'#5a4a42' }}>{p.note||'Deduction'}</span>
+              <span style={{ fontSize:13,fontWeight:600,color:'#c0392b' }}>− MVR {f(p.deduction)}</span>
+            </div>}
+            <div style={{ display:'flex',justifyContent:'space-between',padding:'14px 0 0' }}>
+              <span style={{ fontSize:14,fontWeight:600,color:'#1a1410' }}>Net pay</span>
+              <span style={{ fontSize:14,fontWeight:700,color:'#c19a6b' }}>MVR {f(p.net_pay)}</span>
+            </div>
+          </div>
+          {/* meta */}
+          <div style={{ padding:'0 24px 20px',display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,background:'#fff' }}>
+            {[['Payment date',dmy(p.created_at?p.created_at.slice(0,10):today())],['Period',monthLabel(p.pay_month)]].map(([l,v])=>(
+              <div key={l} style={{ background:'#faf8f6',borderRadius:10,padding:'10px 12px' }}>
+                <div style={{ fontSize:10,color:'#9a8880',marginBottom:3 }}>{l}</div>
+                <div style={{ fontSize:12,fontWeight:600,color:'#1a1410' }}>{v}</div>
               </div>
-              <button
-                type="button"
-                onClick={() => setEditorOpen(false)}
-                style={{
-                  margin: 0,
-                  padding: '4px 9px',
-                  borderRadius: 8,
-                  border: '1px solid #cfc6be',
-                  background: '#faf8f5',
-                  color: '#57534e',
-                  font: 'inherit',
-                  fontSize: 11,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                Hide
-              </button>
-            </div>
-
-            {/* segmented doc type switcher */}
-            <div className="inv-seg">
-              {['invoice', 'quotation'].map((t) => {
-                const active = (doc.type || 'invoice') === t;
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => switchDocType(t)}
-                    style={{
-                      background: active ? 'var(--accent)' : 'transparent',
-                      color: active ? 'var(--on)' : '#57534e',
-                    }}
-                  >
-                    {typeLabel(t)}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <Field label="Document No." style={{ marginBottom: 0 }}>
-                <Inp value={doc.no} onChange={setField('no')} />
-              </Field>
-              <Field label="Issue Date" style={{ marginBottom: 0 }}>
-                <Inp className="invoice-date-input" type="date" value={doc.date} onChange={setField('date')} />
-              </Field>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: 10, marginTop: 11 }}>
-              <Field label="Customer" style={{ marginBottom: 0 }}>
-                <Inp value={doc.cust} onChange={setField('cust')} placeholder="Customer name" />
-              </Field>
-              <Field label="Status" style={{ marginBottom: 0 }}>
-                <select
-                  value={doc.status || 'open'}
-                  onChange={setField('status')}
-                  style={inputFieldStyle}
-                >
-                  <option value="open">Open</option>
-                  <option value="paid">Paid</option>
-                </select>
-              </Field>
-            </div>
-
-            {/* line items + receipt scanner */}
-            <div className="inv-items-box">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.04em', color: 'var(--muted)' }}>
-                  Line Items
-                </span>
-                <ReceiptScanner label="Scan Receipt" onParsed={applyScannedReceipt} />
-              </div>
-
-              <div
-                className="invoice-items-row"
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 64px 82px 30px',
-                  gap: 6,
-                  marginBottom: 6,
-                  fontSize: 10,
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '.04em',
-                  color: 'var(--muted)',
-                }}
-              >
-                <span>Description</span>
-                <span style={{ textAlign: 'right' }}>Qty</span>
-                <span style={{ textAlign: 'right' }}>Rate</span>
-                <span />
-              </div>
-
-              {doc.items.map((it, i) => (
-                <ItemRow key={i} item={it} idx={i} onChange={changeItem} onDelete={delItem} />
-              ))}
-
-              <Btn alt onClick={addItem} style={{ width: '100%', fontSize: 12, padding: '7px 12px', background: '#faf8f5', borderColor: '#cfc6be', color: '#1c1917' }}>
-                + Add line item
-              </Btn>
-            </div>
-
-            {/* total bar */}
-            <div
-              style={{
-                background: '#faf8f5',
-                border: '1px solid #cfc6be',
-                borderRadius: 11,
-                padding: '11px 13px',
-                marginTop: 12,
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <span style={{ fontSize: 12, fontWeight: 600, color: '#57534e' }}>Total Amount</span>
-              <span style={{ fontSize: 16, fontWeight: 700, color: '#1c1917' }}>MVR {f(currentTotal)}</span>
-            </div>
-
-            {err && <p className="err" style={{ marginTop: 8 }}>{err}</p>}
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
-              <Btn onClick={saveDoc} disabled={saving} style={{ width: '100%' }}>
-                {saving ? 'Saving…' : doc.id ? 'Update' : 'Save'}
-              </Btn>
-              <Btn alt onClick={() => setModal('preview')} style={{ width: '100%' }}>
-                Preview A4
-              </Btn>
-            </div>
+            ))}
           </div>
-        )}
-
-        {/* ── saved documents register ── */}
-        <div className="card invoice-saved-card">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <h2 style={{ margin: 0 }}>Saved documents</h2>
-              <Btn onClick={() => newDoc('invoice')} style={{ padding: '6px 12px', fontSize: 12 }}>
-                + New Document
-              </Btn>
-            </div>
-
-            <div style={{ display: 'flex', gap: 6 }}>
-              {['all', 'invoice', 'quotation'].map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setFilter(t)}
-                  style={{
-                    margin: 0,
-                    padding: '5px 11px',
-                    borderRadius: 20,
-                    border: '1px solid',
-                    borderColor: filter === t ? 'var(--accent)' : 'var(--line)',
-                    background: filter === t ? 'var(--accent)' : 'transparent',
-                    color: filter === t ? 'var(--on)' : 'var(--muted)',
-                    font: 'inherit',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {t === 'all' ? 'All' : typeLabel(t) + 's'}
-                </button>
-              ))}
-            </div>
+          {/* footer */}
+          <div style={{ padding:'14px 24px',borderTop:'1px solid #f0ede9',display:'flex',justifyContent:'space-between',alignItems:'center',background:'#fff' }}>
+            <div style={{ fontSize:11,color:'#9a8880',lineHeight:1.6 }}>Authorised by<br/><strong style={{ fontSize:12,color:'#1a1410' }}>{OWNER}</strong></div>
+            <img src={STAMP} alt="Stamp" style={{ width:52,height:52,objectFit:'contain',opacity:.8 }}/>
           </div>
-
-          <Inp
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by customer or document number…"
-            style={{ marginBottom: 12 }}
-          />
-
-          {filtered.length === 0 ? (
-            <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>
-              No matching documents found.
-            </div>
-          ) : (
-            <div className="xt">
-              <table>
-                <thead>
-                  <tr>
-                    <th>No.</th>
-                    <th>Type</th>
-                    <th>Date</th>
-                    <th>Customer</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: 'right' }}>Total</th>
-                    <th></th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {filtered.map((s) => {
-                    const isActive = editorOpen && doc?.id === s.id;
-                    const st = docStatus(s);
-                    return (
-                      <tr
-                        key={s.id}
-                        className="inv-row"
-                        style={{
-                          cursor: 'pointer',
-                          background: isActive ? 'var(--bg)' : undefined,
-                        }}
-                        onClick={() => openDoc(s, false)}
-                      >
-                        <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{s.no}</td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 12, ...typeBadge(s.type || 'invoice') }}>
-                            {typeLabel(s.type || 'invoice')}
-                          </span>
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>{fmtDateShort((s.data || {}).date || '')}</td>
-                        <td style={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {(s.data || {}).cust || ''}
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <span
-                            style={{
-                              display: 'inline-block',
-                              padding: '2px 8px',
-                              borderRadius: 12,
-                              fontSize: 11,
-                              fontWeight: 600,
-                              background: st === 'paid' ? 'rgba(39, 174, 96, 0.14)' : 'rgba(192, 57, 43, 0.12)',
-                              color: st === 'paid' ? '#27ae60' : '#c0392b',
-                            }}
-                          >
-                            {st === 'paid' ? 'Paid' : 'Open'}
-                          </span>
-                        </td>
-                        <td className="n" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
-                          MVR {f(docTotal(s))}
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <a
-                              className="inv-icon-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openDoc(s, true);
-                              }}
-                              title="Preview A4"
-                            >
-                              <EyeIcon />
-                            </a>
-                            <a
-                              className="inv-icon-btn"
-                              onClick={(e) => deleteDoc(s.id, e)}
-                              title="Delete"
-                              style={{ fontSize: 15, lineHeight: 1 }}
-                            >
-                              ×
-                            </a>
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
         </div>
-      </div>
-
-      {/* ── preview modal ── */}
-      {modal === 'preview' && (
-        <Modal
-          title={`${typeLabel(doc.type)} Preview — ${doc.no}`}
-          subtitle={doc.cust ? `Customer: ${doc.cust}` : 'A4 print-ready layout'}
-          onClose={() => setModal(null)}
-          wide
-        >
-          <div
-            ref={previewRef}
-            className="invoice-sheet-frame"
-            style={{ height: 1123 * previewScale, marginBottom: 16 }}
-          >
-            <Sheet doc={doc} scale={previewScale} />
-          </div>
-
-          <div className="invoice-preview-actions" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
-            <Btn alt onClick={() => setModal(null)} style={{ width: '100%' }}>
-              Close
-            </Btn>
-            <Btn id="pdf-btn" onClick={downloadPDF} style={{ width: '100%' }}>
-              Download PDF
-            </Btn>
-          </div>
-        </Modal>
-      )}
+        <div style={{ display:'flex',gap:8,marginTop:14 }}>
+          <Btn alt full onClick={onClose}>Close</Btn>
+          <Btn full onClick={print}>Download / Print</Btn>
+        </div>
+      </Modal>
     </>
   );
+}
+
+export default function Payroll() {
+  const [role, setRole] = useState(null);
+  const [staff, setStaff] = useState([]), [payments, setPayments] = useState([]), [accounts, setAccounts] = useState([]);
+  const [month, setMonth] = useState(initM()), [modal, setModal] = useState(null), [err, setErr] = useState('');
+  const [sf, setSf] = useState({ name:'',position:'',salary:'' });
+  const [pf, setPf] = useState({ staff_id:'',pay_month:initM(),basic_salary:'',bonus:'0',deduction:'0',account_id:'',note:'' });
+  const [bonusRanges, setBonusRanges] = useState([]);
+  const [editing, setEditing] = useState(null), [viewSlip, setViewSlip] = useState(null);
+
+  useEffect(() => {
+    sb.auth.getUser().then(async({data})=>{
+      if(!data?.user) return setRole('staff');
+      const r=await sb.from('profiles').select('role').eq('id',data.user.id).single();
+      setRole(r.data?.role||'staff');
+    });
+  },[]);
+
+  const calcBonus = (revenue, ranges) => {
+    const sorted = [...ranges].sort((a,b) => Number(a.revenue_from) - Number(b.revenue_from));
+    for (const r of sorted) {
+      const from = Number(r.revenue_from);
+      const to = r.revenue_to === null || r.revenue_to === undefined ? null : Number(r.revenue_to);
+      if (revenue >= from && (to === null || revenue <= to)) {
+        return Number(r.bonus_amount) || 0;
+      }
+    }
+    return 0;
+  };
+
+  const fetchMonthBonus = async (ym) => {
+    if (!ym) return 0;
+    const { start, end } = monthBounds(ym);
+    const salesR = await sb.from('sales').select('amount').gte('entry_date', start).lte('entry_date', end);
+    const revenue = (salesR.data||[]).reduce((t,x) => t + (Number(x.amount) || 0), 0);
+    return calcBonus(revenue, bonusRanges);
+  };
+
+  const load = async () => {
+    const [s,p,a,br]=await Promise.all([
+      sb.from('staff').select('*').order('name'),
+      sb.from('payroll').select('*').order('created_at',{ascending:false}),
+      sb.from('accounts').select('*').order('created_at'),
+      sb.from('bonus_ranges').select('*'),
+    ]);
+    if(s.data) setStaff(s.data);
+    if(br.data) setBonusRanges(br.data);
+    if(p.data) setPayments(p.data);
+    if(a.data) { setAccounts(a.data); setPf(x=>({...x,account_id:x.account_id||(a.data[0]?.id||'')})); }
+  };
+  useEffect(()=>{ if(role==='owner') load(); },[role]);
+
+  const nextNo = () => {
+    const y=new Date().getFullYear(),nums=payments.map(p=>{ const m=/^PS(\d{4})\/(\d+)$/.exec(p.payslip_no||''); return m&&+m[1]===y?+m[2]:0; });
+    return 'PS'+y+'/'+(Math.max(0,...nums)+1).toString().padStart(3,'0');
+  };
+
+  const addStaff = async () => {
+    if(!sf.name.trim()) return setErr('Enter a name.');
+    const r=await sb.from('staff').insert({name:sf.name.trim(),position:sf.position.trim()||null,salary:parseFloat(sf.salary)||0});
+    if(r.error) return setErr(r.error.message);
+    setErr(''); setSf({name:'',position:'',salary:''}); setModal(null); load();
+  };
+  const saveStaff = async () => {
+    if(!editing.name.trim()) return setErr('Enter a name.');
+    const r=await sb.from('staff').update({name:editing.name.trim(),position:editing.position||null,salary:parseFloat(editing.salary)||0,active:editing.active}).eq('id',editing.id);
+    if(r.error) return setErr(r.error.message);
+    setErr(''); setModal(null); setEditing(null); load();
+  };
+
+  const recordPayment = async () => {
+    const basic=parseFloat(pf.basic_salary),bonus=parseFloat(pf.bonus)||0,ded=parseFloat(pf.deduction)||0;
+    if(!pf.staff_id||!pf.pay_month||!(basic>0)||!pf.account_id) return setErr('Fill in all required fields.');
+    const net=basic+bonus-ded;
+    const expR=await sb.from('expenses').insert({entry_date:today(),details:'Salary '+pf.pay_month+' — '+(staff.find(x=>x.id===pf.staff_id)?.name||''),category:'Wages',amount:net,account_id:pf.account_id}).select().single();
+    if(expR.error) return setErr(expR.error.message);
+    const no=nextNo();
+    const r=await sb.from('payroll').insert({staff_id:pf.staff_id,pay_month:pf.pay_month,basic_salary:basic,bonus,deduction:ded,net_pay:net,account_id:pf.account_id,note:pf.note.trim()||null,expense_id:expR.data.id,payslip_no:no});
+    if(r.error){ await sb.from('expenses').delete().eq('id',expR.data.id); return setErr(r.error.includes?.('unique')||r.error.message?.includes('unique')?'This staff member already has a payment for that month.':r.error.message); }
+    setErr(''); setModal(null); load();
+  };
+
+  const delPayment = async (p) => {
+    if(!confirm('Delete this payment? The linked expense will also be removed.')) return;
+    if(p.expense_id) await sb.from('expenses').delete().eq('id',p.expense_id);
+    await sb.from('payroll').delete().eq('id',p.id); load();
+  };
+
+  const monthLabel = (m) => { const [y,mo]=m.split('-'); return new Date(y,mo-1,1).toLocaleString('en-US',{month:'short',year:'numeric'}); };
+  const paidIds = useMemo(()=>new Set(payments.filter(p=>p.pay_month===month).map(p=>p.staff_id)),[payments,month]);
+  const monthTotal = useMemo(()=>payments.filter(p=>p.pay_month===month).reduce((t,p)=>t+ +p.net_pay,0),[payments,month]);
+  const active = staff.filter(s=>s.active!==false);
+  const paid = active.filter(s=>paidIds.has(s.id)).length;
+  const unpaid = active.length - paid;
+
+  if(role===null) return <p className="muted">Loading…</p>;
+  if(role!=='owner') return <><h1>Payroll</h1><p className="muted">You don't have permission to view this page.</p></>;
+
+  return (<>
+    <h1>Payroll</h1>
+    <div style={{ display:'flex',gap:10,marginBottom:20,flexWrap:'wrap' }}>
+      <Btn alt onClick={()=>{setErr('');setModal('addstaff')}}>+ Add staff</Btn>
+      <Btn onClick={async ()=>{
+        const first=active[0];
+        setErr('');
+        setPf({
+          staff_id:first?.id||'',
+          pay_month:month,
+          basic_salary:first?.salary??'',
+          bonus:'0',
+          deduction:'0',
+          account_id:accounts[0]?.id||'',
+          note:''
+        });
+        setModal('payment');
+        const bonus = await fetchMonthBonus(month);
+        setPf(prev => ({ ...prev, bonus: String(bonus) }));
+      }}>💳 Record payment</Btn>
+    </div>
+
+    <div className="card" style={{ marginBottom:16 }}>
+      <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14,flexWrap:'wrap',gap:8 }}>
+        <h2 style={{ margin:0 }}>Monthly summary</h2>
+        <input type="month" value={month} onChange={e=>setMonth(e.target.value)} style={{ padding:'6px 10px',border:'1px solid var(--line)',borderRadius:8,background:'var(--bg)',color:'var(--ink)' }}/>
+      </div>
+      <div className="sum">
+        <div>Total payroll<b>{f(monthTotal)}</b></div>
+        <div>Paid<b style={{ color:'#27ae60' }}>{paid} staff</b></div>
+        <div>Unpaid<b style={{ color: unpaid>0?'#c0392b':'var(--ink)' }}>{unpaid} staff</b></div>
+      </div>
+    </div>
+
+    <div className="card" style={{ marginBottom:16 }}>
+      <h2>Staff</h2>
+      {active.length===0 && <p className="muted" style={{ fontSize:13 }}>No staff yet. Add someone to get started.</p>}
+      {active.map(s=>(
+        <div key={s.id} style={{ display:'flex',alignItems:'center',gap:12,padding:'10px 0',borderBottom:'1px solid var(--line)' }}>
+          <div style={{ width:36,height:36,borderRadius:'50%',background:'rgba(193,154,107,.2)',color:'#7a5c38',display:'flex',alignItems:'center',justifyContent:'center',fontSize:13,fontWeight:600,flex:'none' }}>
+            {s.name.split(' ').map(w=>w[0]).slice(0,2).join('')}
+          </div>
+          <div style={{ flex:1,minWidth:0 }}>
+            <div style={{ fontWeight:600,fontSize:14 }}>{s.name}</div>
+            <div style={{ fontSize:12,color:'var(--muted)' }}>{s.position}</div>
+          </div>
+          <div style={{ fontSize:14,fontWeight:600,marginRight:8 }}>{f(s.salary)}</div>
+          <span style={{ fontSize:11,fontWeight:500,padding:'3px 10px',borderRadius:20,background:paidIds.has(s.id)?'#eaf3de':'#fcebeb',color:paidIds.has(s.id)?'#3b6d11':'#a32d2d',marginRight:8,whiteSpace:'nowrap' }}>
+            {paidIds.has(s.id)?'Paid':'Unpaid'}
+          </span>
+          <button onClick={()=>{setEditing({...s});setErr('');setModal('editstaff')}} style={{ margin:0,padding:'5px 10px',background:'transparent',border:'1px solid var(--line)',borderRadius:8,cursor:'pointer',fontSize:12,color:'var(--ink)' }}>Edit</button>
+        </div>
+      ))}
+    </div>
+
+    <div className="card">
+      <h2>Payment history</h2>
+      <div className="xt">
+        <table><thead><tr><th>Month</th><th>Staff</th><th>Basic</th><th>Bonus</th><th>Deduction</th><th>Net</th><th>Account</th><th>Note</th><th></th><th></th></tr></thead>
+          <tbody>{payments.length?payments.map(p=>{
+            const st2=staff.find(x=>x.id===p.staff_id)||{};
+            const ac2=accounts.find(x=>x.id===p.account_id)||{};
+            return (<tr key={p.id}>
+              <td>{monthLabel(p.pay_month)}</td><td>{st2.name}</td>
+              <td className="n">{f(p.basic_salary)}</td>
+              <td className="n">{+p.bonus>0?f(p.bonus):'—'}</td>
+              <td className="n">{+p.deduction>0?f(p.deduction):'—'}</td>
+              <td className="n" style={{ fontWeight:600 }}>{f(p.net_pay)}</td>
+              <td>{ac2.name}</td><td>{p.note||'—'}</td>
+              <td><a onClick={()=>setViewSlip(p)} style={{ cursor:'pointer',fontSize:12,color:'var(--accent)',whiteSpace:'nowrap' }}>Payslip</a></td>
+              <td><a onClick={()=>delPayment(p)} style={{ cursor:'pointer',color:'var(--muted)' }}>×</a></td>
+            </tr>);
+          }):<tr><td colSpan="10">No payments yet</td></tr>}</tbody>
+        </table>
+      </div>
+    </div>
+
+    {modal==='addstaff' && <Modal title="Add staff member" onClose={()=>setModal(null)}>
+      <Field label="Full name *"><Inp value={sf.name} onChange={e=>setSf({...sf,name:e.target.value})} placeholder="e.g. Ahmed Hassan"/></Field>
+      <Field label="Position"><Inp value={sf.position} onChange={e=>setSf({...sf,position:e.target.value})} placeholder="e.g. Head chef"/></Field>
+      <Field label="Monthly salary"><Inp type="number" step="0.01" min="0" value={sf.salary} onChange={e=>setSf({...sf,salary:e.target.value})}/></Field>
+      {err&&<p className="err">{err}</p>}
+      <Row2 style={{ marginTop:14 }}>
+        <Btn alt full onClick={()=>setModal(null)}>Cancel</Btn>
+        <Btn full onClick={addStaff}>Add staff</Btn>
+      </Row2>
+    </Modal>}
+
+    {modal==='editstaff' && editing && <Modal title="Edit staff member" onClose={()=>{setModal(null);setEditing(null)}}>
+      <Field label="Full name *"><Inp value={editing.name} onChange={e=>setEditing({...editing,name:e.target.value})}/></Field>
+      <Field label="Position"><Inp value={editing.position||''} onChange={e=>setEditing({...editing,position:e.target.value})}/></Field>
+      <Field label="Monthly salary"><Inp type="number" step="0.01" value={editing.salary} onChange={e=>setEditing({...editing,salary:e.target.value})}/></Field>
+      <Field label="Status"><Sel value={editing.active?'active':'inactive'} onChange={e=>setEditing({...editing,active:e.target.value==='active'})}><option value="active">Active</option><option value="inactive">Inactive</option></Sel></Field>
+      {err&&<p className="err">{err}</p>}
+      <Row2 style={{ marginTop:14 }}>
+        <Btn alt full onClick={()=>{setModal(null);setEditing(null)}}>Cancel</Btn>
+        <Btn full onClick={saveStaff}>Save</Btn>
+      </Row2>
+    </Modal>}
+
+    {modal==='payment' && <Modal title="Record salary payment" onClose={()=>setModal(null)}>
+      <Field label="Month *"><input type="month" value={pf.pay_month} onChange={async e=>{
+        const nextMonth=e.target.value;
+        setPf(prev=>({...prev,pay_month:nextMonth}));
+        const bonus=await fetchMonthBonus(nextMonth);
+        setPf(prev=>prev.pay_month===nextMonth?{...prev,bonus:String(bonus)}:prev);
+      }} style={{ width:'100%',padding:'9px 12px',border:'1px solid var(--line)',borderRadius:10,background:'var(--bg)',color:'var(--ink)' }}/></Field>
+      <Field label="Staff name:">
+        <Sel value={pf.staff_id} onChange={async e=>{
+          const nextId=e.target.value;
+          const targetMonth=pf.pay_month;
+          const s2=staff.find(x=>String(x.id)===String(nextId));
+          setPf(prev=>({...prev,staff_id:nextId,basic_salary:s2?.salary??''}));
+          const bonus=await fetchMonthBonus(targetMonth);
+          setPf(prev=>prev.staff_id===nextId?{...prev,bonus:String(bonus)}:prev);
+        }}>{active.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</Sel>
+      </Field>
+      <Row2>
+        <Field label="Basic salary *"><Inp type="number" step="0.01" value={pf.basic_salary} onChange={e=>setPf({...pf,basic_salary:e.target.value})}/></Field>
+        <Field label="Bonus"><Inp type="number" step="0.01" value={pf.bonus} onChange={e=>setPf({...pf,bonus:e.target.value})}/></Field>
+      </Row2>
+      <Field label="Deduction"><Inp type="number" step="0.01" value={pf.deduction} onChange={e=>setPf({...pf,deduction:e.target.value})}/></Field>
+      <Field label="Paid from *"><Sel value={pf.account_id} onChange={e=>setPf({...pf,account_id:e.target.value})}>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</Sel></Field>
+      <Field label="Note (optional)"><Inp value={pf.note} onChange={e=>setPf({...pf,note:e.target.value})} placeholder="e.g. advance recovery"/></Field>
+      {pf.staff_id&&<div style={{ background:'var(--bg)',borderRadius:8,padding:'8px 12px',fontSize:12,color:'var(--muted)',marginTop:4 }}>
+        Net pay: <strong style={{ color:'var(--ink)' }}>MVR {f((parseFloat(pf.basic_salary)||0)+(parseFloat(pf.bonus)||0)-(parseFloat(pf.deduction)||0))}</strong>
+      </div>}
+      {err&&<p className="err">{err}</p>}
+      <Row2 style={{ marginTop:14 }}>
+        <Btn alt full onClick={()=>setModal(null)}>Cancel</Btn>
+        <Btn full onClick={recordPayment}>Save payment</Btn>
+      </Row2>
+    </Modal>}
+
+    {viewSlip && <Payslip p={viewSlip} staff={staff} accounts={accounts} no={viewSlip.payslip_no||'—'} onClose={()=>setViewSlip(null)}/>}
+  </>);
 }
