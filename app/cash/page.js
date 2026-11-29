@@ -306,6 +306,13 @@ export default function Cash() {
           margin-bottom: 10px;
         }
 
+        .cash-csv-row {
+          display: flex;
+          align-items: center;
+          justify-content: flex-start;
+          margin-bottom: 10px;
+        }
+
         .entry-reg-wrap {
           width: 100%;
           overflow-x: auto;
@@ -367,14 +374,29 @@ export default function Cash() {
 
         @media (max-width: 640px) {
           .cash-controls-row {
-            grid-template-columns: minmax(0, 1fr);
+            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 8px;
+          }
+
+          .entry-reg-wrap {
+            overflow-x: visible;
+          }
+
+          .entry-reg-table {
+            table-layout: fixed;
+            width: 100% !important;
+            min-width: 0 !important;
           }
 
           .entry-reg-table th,
           .entry-reg-table td {
-            padding: 8px 6px;
-            font-size: 12px;
+            padding: 8px 4px;
+            font-size: 11.5px;
+          }
+
+          .entry-reg-table th {
+            font-size: 10px;
+            letter-spacing: .02em;
           }
 
           .entry-reg-table th:first-child,
@@ -390,8 +412,11 @@ export default function Cash() {
           .entry-reg-details {
             white-space: normal;
             overflow-wrap: break-word;
-            line-height: 1.35;
-            max-width: 150px;
+            line-height: 1.3;
+          }
+
+          .cash-hide-xs {
+            display: none;
           }
         }
       `}</style>
@@ -449,18 +474,20 @@ export default function Cash() {
             </Field>
           </div>
 
-          <Btn alt onClick={csv} style={{ width: '100%', marginTop: 8, marginBottom: 6 }}>
-            Export CSV
-          </Btn>
+          <div className="cash-csv-row">
+            <Btn alt onClick={csv} style={{ padding: '7px 14px', fontSize: 12 }}>
+              Export CSV
+            </Btn>
+          </div>
 
           <div className="xt entry-reg-wrap">
             <table className="entry-reg-table">
               <thead>
                 <tr>
-                  <th style={{ width: 64 }}>Date</th>
+                  <th style={{ width: '17%' }}>Date</th>
                   <th>Details</th>
-                  <th style={{ width: 84, textAlign: 'right' }}>Amount</th>
-                  <th style={{ width: 92, textAlign: 'right' }}>Balance</th>
+                  <th style={{ width: '21%', textAlign: 'right' }}>Amount</th>
+                  <th style={{ width: '22%', textAlign: 'right' }}>Balance</th>
                 </tr>
               </thead>
               <tbody>
@@ -512,11 +539,11 @@ export default function Cash() {
             <table className="entry-reg-table">
               <thead>
                 <tr>
-                  <th style={{ width: 64 }}>Date</th>
-                  <th>From</th>
-                  <th>To</th>
-                  <th>Note</th>
-                  <th style={{ width: 84, textAlign: 'right' }}>Amount</th>
+                  <th style={{ width: '16%' }}>Date</th>
+                  <th style={{ width: '20%' }}>From</th>
+                  <th style={{ width: '20%' }}>To</th>
+                  <th className="cash-hide-xs">Note</th>
+                  <th style={{ width: '21%', textAlign: 'right' }}>Amount</th>
                   <th style={{ width: 24 }}></th>
                 </tr>
               </thead>
@@ -526,9 +553,13 @@ export default function Cash() {
                     <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)', fontWeight: 500 }}>
                       {dmy2(x.entry_date)}
                     </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{name(x.from_account)}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{name(x.to_account)}</td>
-                    <td className="entry-reg-details" style={{ color: 'var(--muted)' }}>
+                    <td style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {name(x.from_account)}
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {name(x.to_account)}
+                    </td>
+                    <td className="entry-reg-details cash-hide-xs" style={{ color: 'var(--muted)' }}>
                       {x.note || '—'}
                     </td>
                     <td className="n" style={{ textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>
