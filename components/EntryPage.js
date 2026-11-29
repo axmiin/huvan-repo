@@ -30,7 +30,7 @@ const modalInputStyle = {
   borderRadius: 10,
   background: '#faf8f5',
   color: '#1c1917',
-  font: 'inherit',
+  
   
   marginBottom: 10,
 };
