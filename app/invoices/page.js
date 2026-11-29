@@ -35,8 +35,6 @@ const inputFieldStyle = {
   borderRadius: 10,
   background: '#faf8f5',
   color: '#1c1917',
-  font: 'inherit',
-
   boxSizing: 'border-box',
 };
 
