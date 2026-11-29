@@ -4,7 +4,7 @@ import { sb } from '../../lib/supabase';
 import { f, today } from '../../lib/util';
 import ReceiptScanner from '../../components/ReceiptScanner';
 
-const LOGO = '/logo.png';
+const LOGO = 'public/Logo.png';
 const STAMP = '/stamp.png';
 
 // ── helpers ──────────────────────────────────────────────
@@ -976,4 +976,143 @@ export default function Invoices() {
                     background: filter === t ? 'var(--accent)' : 'transparent',
                     color: filter === t ? 'var(--on)' : 'var(--muted)',
                     font: 'inherit',
-                    fontSize:
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {t === 'all' ? 'All' : typeLabel(t) + 's'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <Inp
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by customer or document number…"
+            style={{ marginBottom: 12 }}
+          />
+
+          {filtered.length === 0 ? (
+            <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>
+              No matching documents found.
+            </div>
+          ) : (
+            <div className="xt">
+              <table>
+                <thead>
+                  <tr>
+                    <th>No.</th>
+                    <th>Type</th>
+                    <th>Date</th>
+                    <th>Customer</th>
+                    <th>Status</th>
+                    <th style={{ textAlign: 'right' }}>Total</th>
+                    <th></th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {filtered.map((s) => {
+                    const isActive = editorOpen && doc?.id === s.id;
+                    const st = docStatus(s);
+                    return (
+                      <tr
+                        key={s.id}
+                        className="inv-row"
+                        style={{
+                          cursor: 'pointer',
+                          background: isActive ? 'var(--bg)' : undefined,
+                        }}
+                        onClick={() => openDoc(s, false)}
+                      >
+                        <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{s.no}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 12, ...typeBadge(s.type || 'invoice') }}>
+                            {typeLabel(s.type || 'invoice')}
+                          </span>
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{fmtDateShort((s.data || {}).date || '')}</td>
+                        <td style={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {(s.data || {}).cust || ''}
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <span
+                            style={{
+                              display: 'inline-block',
+                              padding: '2px 8px',
+                              borderRadius: 12,
+                              fontSize: 11,
+                              fontWeight: 600,
+                              background: st === 'paid' ? 'rgba(39, 174, 96, 0.14)' : 'rgba(192, 57, 43, 0.12)',
+                              color: st === 'paid' ? '#27ae60' : '#c0392b',
+                            }}
+                          >
+                            {st === 'paid' ? 'Paid' : 'Open'}
+                          </span>
+                        </td>
+                        <td className="n" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+                          MVR {f(docTotal(s))}
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <a
+                              className="inv-icon-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openDoc(s, true);
+                              }}
+                              title="Preview A4"
+                            >
+                              <EyeIcon />
+                            </a>
+                            <a
+                              className="inv-icon-btn"
+                              onClick={(e) => deleteDoc(s.id, e)}
+                              title="Delete"
+                              style={{ fontSize: 15, lineHeight: 1 }}
+                            >
+                              ×
+                            </a>
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ── preview modal ── */}
+      {modal === 'preview' && (
+        <Modal
+          title={`${typeLabel(doc.type)} Preview — ${doc.no}`}
+          subtitle={doc.cust ? `Customer: ${doc.cust}` : 'A4 print-ready layout'}
+          onClose={() => setModal(null)}
+          wide
+        >
+          <div
+            ref={previewRef}
+            className="invoice-sheet-frame"
+            style={{ height: 1123 * previewScale, marginBottom: 16 }}
+          >
+            <Sheet doc={doc} scale={previewScale} />
+          </div>
+
+          <div className="invoice-preview-actions" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+            <Btn alt onClick={() => setModal(null)} style={{ width: '100%' }}>
+              Close
+            </Btn>
+            <Btn id="pdf-btn" onClick={downloadPDF} style={{ width: '100%' }}>
+              Download PDF
+            </Btn>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
