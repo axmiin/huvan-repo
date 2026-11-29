@@ -4,6 +4,8 @@ import { sb } from '../../lib/supabase';
 import { f, dmy, today } from '../../lib/util';
 
 const OWNER = 'Ali Azeem, Manager';
+const Designation = 'Manager';
+
 
 const LOGO = '/Logo.png';
 const STAMP = '/stamp.png';
