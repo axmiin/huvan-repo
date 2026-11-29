@@ -11,11 +11,11 @@ const dmy2 = (v) => {
 /* ── tiny atoms ─────────────────────────────────────────── */
 const Inp = ({ style: s, ...p }) => (
   <input style={{ width:'100%',padding:'9px 11px',border:'1px solid var(--line)',
-    borderRadius:10,background:'var(--bg)',color:'var(--ink)',font:'inherit',...s }} {...p}/>
+    borderRadius:10,background:'var(--bg)',color:'var(--ink)',...s }} {...p}/>
 );
 const Sel = ({ children, style: s, ...p }) => (
   <select style={{ width:'100%',padding:'9px 11px',border:'1px solid var(--line)',
-    borderRadius:10,background:'var(--bg)',color:'var(--ink)',font:'inherit',...s }} {...p}>
+    borderRadius:10,background:'var(--bg)',color:'var(--ink)',...s }} {...p}>
     {children}
   </select>
 );
