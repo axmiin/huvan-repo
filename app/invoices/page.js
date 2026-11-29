@@ -181,8 +181,8 @@ function Sheet({ doc, scale = 1 }) {
         transformOrigin: 'top left',
       }}
     >
-      <div style={{ position: 'absolute', left: 35, top: 0, width: 2, height: 835, background: '#d8d0cb' }} />
-      <div style={{ position: 'absolute', right: 35, bottom: 43, width: 2, height: 396, background: '#d8d0cb' }} />
+      <div style={{ position: 'absolute', left: 45, top: 0, width: 2, height: 780, background: '#d8d0cb' }} />
+      <div style={{ position: 'absolute', right: 45, bottom: 43, width: 2, height: 396, background: '#d8d0cb' }} />
       <div style={{ position: 'absolute', left: 0, top: 140, width: 470, borderTop: '1.5px solid #d8d0cb' }} />
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 43, background: '#634029' }} />
 
