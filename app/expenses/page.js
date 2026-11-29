@@ -10,8 +10,7 @@ export default function Page() {
       title="Expenses"
       noun="expense"
       showBankBalance
-      hideCategory
-      hideAccount
+
       cats={['Ingredients', 'Wages', 'Rent', 'Utilities', 'Supplies', 'Transport']}
       open={open}
       onClose={() => setOpen(false)}
