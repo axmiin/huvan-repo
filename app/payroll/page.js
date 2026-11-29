@@ -27,8 +27,8 @@ const Field = ({ label, children }) => (
     {children}
   </div>
 );
-const Inp = (p) => <input style={{ width:'100%',padding:'9px 12px',border:'1px solid var(--line)',borderRadius:10,background:'var(--bg)',color:'var(--ink)',font:'inherit' }} {...p}/>;
-const Sel = ({ children,...p }) => <select style={{ width:'100%',padding:'9px 12px',border:'1px solid var(--line)',borderRadius:10,background:'var(--bg)',color:'var(--ink)',font:'inherit' }} {...p}>{children}</select>;
+const Inp = (p) => <input style={{ width:'100%',padding:'9px 12px',border:'1px solid var(--line)',borderRadius:10,background:'var(--bg)',color:'var(--ink)' }} {...p}/>;
+const Sel = ({ children,...p }) => <select style={{ width:'100%',padding:'9px 12px',border:'1px solid var(--line)',borderRadius:10,background:'var(--bg)',color:'var(--ink)' }} {...p}>{children}</select>;
 const Btn = ({ alt,full,style:s,...p }) => <button style={{ margin:0,background:alt?'transparent':'var(--accent)',color:alt?'var(--ink)':'var(--on)',border:alt?'1px solid var(--line)':'none',borderRadius:10,padding:'10px 16px',font:'inherit',fontWeight:600,cursor:'pointer',width:full?'100%':'auto',...s }} {...p}/>;
 const Row2 = ({ children,style:s }) => <div style={{ display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,...s }}>{children}</div>;
 const initM = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
@@ -246,7 +246,7 @@ export default function Payroll() {
     <div className="card" style={{ marginBottom:16 }}>
       <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14,flexWrap:'wrap',gap:8 }}>
         <h2 style={{ margin:0 }}>Monthly summary</h2>
-        <input type="month" value={month} onChange={e=>setMonth(e.target.value)} style={{ padding:'6px 10px',border:'1px solid var(--line)',borderRadius:8,background:'var(--bg)',color:'var(--ink)',font:'inherit',fontSize:13 }}/>
+        <input type="month" value={month} onChange={e=>setMonth(e.target.value)} style={{ padding:'6px 10px',border:'1px solid var(--line)',borderRadius:8,background:'var(--bg)',color:'var(--ink)' }}/>
       </div>
       <div className="sum">
         <div>Total payroll<b>{f(monthTotal)}</b></div>
@@ -337,7 +337,7 @@ export default function Payroll() {
         setPf(prev=>({...prev,pay_month:nextMonth}));
         const bonus=await fetchMonthBonus(nextMonth);
         setPf(prev=>prev.pay_month===nextMonth?{...prev,bonus:String(bonus)}:prev);
-      }} style={{ width:'100%',padding:'9px 12px',border:'1px solid var(--line)',borderRadius:10,background:'var(--bg)',color:'var(--ink)',font:'inherit' }}/></Field>
+      }} style={{ width:'100%',padding:'9px 12px',border:'1px solid var(--line)',borderRadius:10,background:'var(--bg)',color:'var(--ink)' }}/></Field>
       <Row2>
         <Field label="Basic salary *"><Inp type="number" step="0.01" value={pf.basic_salary} onChange={e=>setPf({...pf,basic_salary:e.target.value})}/></Field>
         <Field label="Bonus"><Inp type="number" step="0.01" value={pf.bonus} onChange={e=>setPf({...pf,bonus:e.target.value})}/></Field>
