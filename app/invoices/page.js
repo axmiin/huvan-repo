@@ -187,16 +187,16 @@ function Sheet({ doc, scale = 1 }) {
       <div style={{ position: 'absolute', left: 0, top: 140, width: 470, borderTop: '1.5px solid #d8d0cb' }} />
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 43, background: '#634029' }} />
 
-      <img src={LOGO} alt="Huvan Café" style={{ position: 'absolute', left: 70, top: 20, width: 104, height: 104, objectFit: 'cover' }} />
+      <img src={LOGO} alt="Huvan Café" style={{ position: 'absolute', left: 80, top: 20, width: 104, height: 104, objectFit: 'cover' }} />
 
-      <div style={{ position: 'absolute', right: 70, top: 40, color: '#7b6558', fontWeight: 500, fontSize: 13, lineHeight: '20px', textAlign: 'right' }}>
+      <div style={{ position: 'absolute', right: 80, top: 40, color: '#7b6558', fontWeight: 500, fontSize: 13, lineHeight: '20px', textAlign: 'right' }}>
         +960 9977314 / +960 7718858<br />
         huvancafe@gmail.com<br />
         Sh. Funadhoo, Riyal<br />
         Republic of Maldives
       </div>
 
-      <div style={{ position: 'absolute', right: 70, top: 162, textAlign: 'right', lineHeight: '27px', fontSize: 14 }}>
+      <div style={{ position: 'absolute', right: 80, top: 162, textAlign: 'right', lineHeight: '27px', fontSize: 14 }}>
         Date: {fmtDate(date)}<br />
         {isQuote ? 'Quotation No' : 'Invoice No'}: {no}
       </div>
@@ -205,7 +205,7 @@ function Sheet({ doc, scale = 1 }) {
         {isQuote ? 'QUOTATION' : 'INVOICE'}
       </div>
 
-      <div style={{ position: 'absolute', left: 70, right: 70, top: 246 }}>
+      <div style={{ position: 'absolute', left: 80, right: 80, top: 246 }}>
         <div style={{ fontSize: 14, marginBottom: 5 }}>
           <b>Customer</b>: {cust}
         </div>
