@@ -205,15 +205,46 @@ export default function Cash() {
     });
     ev.sort((p, q) => p.d.localeCompare(q.d) || p.c.localeCompare(q.c));
 
-    let running = +a.opening_balance;
-    const allRows = [
-      { d: '', t: 'Opening balance', n: '', v: null, r: running },
-      ...ev.map((x) => ({ ...x, r: (running += x.v) })),
+    let opening = +a.opening_balance;
+    let visibleEvents = ev;
+
+    if (filterMonth) {
+      ev.forEach((x) => {
+        if ((x.d || '').slice(0, 7) < filterMonth) {
+          opening += x.v;
+        }
+      });
+      visibleEvents = ev.filter((x) => (x.d || '').slice(0, 7) === filterMonth);
+    }
+
+    let running = opening;
+    const rows = [
+      {
+        d: '',
+        t: filterMonth ? 'Opening balance' : 'Initial opening balance',
+        n: '',
+        v: null,
+        r: opening,
+        isSummary: true,
+      },
+      ...visibleEvents.map((x) => ({ ...x, r: (running += x.v) })),
+      {
+        d: '',
+        t: 'Closing balance',
+        n: '',
+        v: null,
+        r: running,
+        isSummary: true,
+      },
     ];
 
-    if (!filterMonth) return allRows;
-    return allRows.filter((row) => !row.d || row.d.slice(0, 7) === filterMonth);
+    return rows;
   }, [A, S, E, T, sel, filterMonth]);
+
+  const txCount = useMemo(
+    () => stmt.filter((x) => !x.isSummary).length,
+    [stmt]
+  );
 
   const hist = useMemo(() => {
     return [...T]
@@ -353,6 +384,10 @@ export default function Cash() {
           background: var(--bg);
         }
 
+        .entry-reg-summary {
+          background: var(--bg);
+        }
+
         .entry-reg-del {
           display: inline-flex;
           align-items: center;
@@ -459,7 +494,7 @@ export default function Cash() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
             <h2 style={{ margin: 0 }}>Account statement</h2>
             <span style={{ fontSize: 11, color: 'var(--muted)' }}>
-              {stmt.length} {stmt.length === 1 ? 'entry' : 'entries'}
+              {txCount} {txCount === 1 ? 'entry' : 'entries'}
             </span>
           </div>
 
@@ -492,11 +527,11 @@ export default function Cash() {
               </thead>
               <tbody>
                 {stmt.length ? stmt.map((x, i) => (
-                  <tr key={i} className="entry-reg-row">
+                  <tr key={i} className={x.isSummary ? 'entry-reg-summary' : 'entry-reg-row'}>
                     <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)', fontWeight: 500 }}>
                       {x.d ? dmy2(x.d) : '—'}
                     </td>
-                    <td className="entry-reg-details" style={{ fontWeight: x.v == null ? 600 : 500 }}>
+                    <td className="entry-reg-details" style={{ fontWeight: x.isSummary ? 600 : 500 }}>
                       {x.n || x.t}
                     </td>
                     <td
@@ -510,7 +545,7 @@ export default function Cash() {
                     >
                       {x.v != null ? f(x.v) : '—'}
                     </td>
-                    <td className="n" style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                    <td className="n" style={{ textAlign: 'right', fontWeight: x.isSummary ? 700 : 600, whiteSpace: 'nowrap' }}>
                       {f(x.r)}
                     </td>
                   </tr>
@@ -627,7 +662,7 @@ export default function Cash() {
               <option value="cash">Cash</option>
             </Sel>
           </Field>
-          <Field label="Opening balance">
+          <Field label="Initial opening balance">
             <Inp type="number" step="0.01" value={af.opening_balance}
               onChange={(e) => setAf({ ...af, opening_balance: e.target.value })} />
           </Field>
@@ -646,7 +681,7 @@ export default function Cash() {
             <Inp value={editing.name}
               onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
           </Field>
-          <Field label="Opening balance">
+          <Field label="Initial opening balance">
             <Inp type="number" step="0.01" value={editing.opening_balance}
               onChange={(e) => setEditing({ ...editing, opening_balance: e.target.value })} />
           </Field>
