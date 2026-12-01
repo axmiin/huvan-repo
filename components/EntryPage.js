@@ -30,14 +30,12 @@ const modalInputStyle = {
   borderRadius: 10,
   background: '#faf8f5',
   color: '#1c1917',
-  
-  
   marginBottom: 10,
 };
 
 const Modal = ({ title, onClose, children }) => (
   <div style={{ position:'fixed',inset:0,background:'rgba(0,0,0,0.45)',zIndex:50,display:'flex',alignItems:'flex-end',justifyContent:'center' }} onClick={(e)=>e.target===e.currentTarget&&onClose()}>
-    <div style={{ background:'#f0ece8',borderRadius:'16px 16px 0 0',padding:20,width:'100%',maxWidth:440,paddingBottom:'calc(20px + env(safe-area-inset-bottom))',maxHeight:'90vh',overflowY:'auto' }}>
+    <div style={{ background:'#f0ece8',borderRadius:'16px 16px 0 0',padding:20,width:'100%',maxWidth:440,paddingBottom:'calc(20px + env(safe-area-inset-bottom))',maxHeight:'90vh',overflowY: 'auto' }}>
       <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14 }}>
         <span style={{ fontSize:16,fontWeight:600 }}>{title}</span>
         <button type="button" onClick={onClose} style={{ margin:0,padding:6,background:'none',border:'none',color:'var(--muted)',cursor:'pointer',fontSize:20,lineHeight:1 }}>✕</button>
@@ -62,6 +60,7 @@ export default function EntryPage({
   const [accts, setAccts] = useState([]);
   const [salesRows, setSalesRows] = useState([]);
   const [expRows, setExpRows] = useState([]);
+  const [transferRows, setTransferRows] = useState([]);
   const [m, setM] = useState(today().slice(0, 7));
   const [err, setErr] = useState('');
   const [localOpen, setLocalOpen] = useState(false);
@@ -89,9 +88,10 @@ export default function EntryPage({
     if (showBankBalance) {
       queries.push(sb.from('sales').select('amount,account_id'));
       queries.push(sb.from('expenses').select('amount,account_id'));
+      queries.push(sb.from('transfers').select('amount,from_account,to_account'));
     }
 
-    const [a, r, s, ex] = await Promise.all(queries);
+    const [a, r, s, ex, tr] = await Promise.all(queries);
     if (a.error || r.error) return setErr((a.error || r.error).message);
 
     setAccts(a.data || []);
@@ -99,6 +99,7 @@ export default function EntryPage({
     if (showBankBalance) {
       if (s && !s.error) setSalesRows(s.data || []);
       if (ex && !ex.error) setExpRows(ex.data || []);
+      if (tr && !tr.error) setTransferRows(tr.data || []);
     }
     setForm((p) => ({ ...p, account_id: p.account_id || (a.data?.[0] ? a.data[0].id : '') }));
   };
@@ -137,27 +138,34 @@ export default function EntryPage({
   const bankBalance = useMemo(() => {
     if (!showBankBalance) return 0;
 
-    const salesByAcct = {};
-    salesRows.forEach((s) => {
-      if (s.account_id) salesByAcct[s.account_id] = (salesByAcct[s.account_id] || 0) + (Number(s.amount) || 0);
+    const balByAcct = {};
+    accts.forEach((acct) => {
+      balByAcct[acct.id] = Number(acct.opening_balance) || 0;
     });
-    const expByAcct = {};
+    salesRows.forEach((s) => {
+      if (s.account_id) balByAcct[s.account_id] = (balByAcct[s.account_id] || 0) + (Number(s.amount) || 0);
+    });
     expRows.forEach((x) => {
-      if (x.account_id) expByAcct[x.account_id] = (expByAcct[x.account_id] || 0) + (Number(x.amount) || 0);
+      if (x.account_id) balByAcct[x.account_id] = (balByAcct[x.account_id] || 0) - (Number(x.amount) || 0);
+    });
+    transferRows.forEach((t) => {
+      const amt = Number(t.amount) || 0;
+      if (t.from_account) balByAcct[t.from_account] = (balByAcct[t.from_account] || 0) - amt;
+      if (t.to_account) balByAcct[t.to_account] = (balByAcct[t.to_account] || 0) + amt;
     });
 
     const targetAccts = filteredAcctIds
       ? accts.filter((acct) => filteredAcctIds.has(acct.id))
       : accts;
 
-    return targetAccts.reduce((sum, acct) => {
-      if (acct.balance !== undefined && acct.balance !== null && !Number.isNaN(Number(acct.balance))) {
-        return sum + Number(acct.balance);
-      }
-      const opening = Number(acct.opening_balance) || 0;
-      return sum + opening + (salesByAcct[acct.id] || 0) - (expByAcct[acct.id] || 0);
-    }, 0);
-  }, [showBankBalance, filteredAcctIds, accts, salesRows, expRows]);
+    return targetAccts.reduce((sum, acct) => sum + (balByAcct[acct.id] || 0), 0);
+  }, [showBankBalance, filteredAcctIds, accts, salesRows, expRows, transferRows]);
+
+  const balanceLabel = acctFilter === 'cash'
+    ? 'Cash balance'
+    : acctFilter === 'bank'
+    ? 'Bank balance'
+    : 'Balance';
 
   const { list, total, top } = useMemo(() => {
     let list = rows
@@ -312,7 +320,7 @@ export default function EntryPage({
         <div>Total<b>{f(total)}</b></div>
         <div>Entries<b>{list.length}</b></div>
         {showBankBalance
-          ? <div>Bank balance<b>{f(bankBalance)}</b></div>
+          ? <div>{balanceLabel}<b>{f(bankBalance)}</b></div>
           : <div>Biggest category<b>{top}</b></div>}
       </div>
       <div style={{ display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:12 }}>
