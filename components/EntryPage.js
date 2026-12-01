@@ -33,9 +33,16 @@ const modalInputStyle = {
   marginBottom: 10,
 };
 
+const PencilIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 20h9" />
+    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+  </svg>
+);
+
 const Modal = ({ title, onClose, children }) => (
   <div style={{ position:'fixed',inset:0,background:'rgba(0,0,0,0.45)',zIndex:50,display:'flex',alignItems:'flex-end',justifyContent:'center' }} onClick={(e)=>e.target===e.currentTarget&&onClose()}>
-    <div style={{ background:'#f0ece8',borderRadius:'16px 16px 0 0',padding:20,width:'100%',maxWidth:440,paddingBottom:'calc(20px + env(safe-area-inset-bottom))',maxHeight:'90vh',overflowY: 'auto' }}>
+    <div style={{ background:'#f0ece8',borderRadius:'16px 16px 0 0',padding:20,width:'100%',maxWidth:440,paddingBottom:'calc(20px + env(safe-area-inset-bottom))',maxHeight:'90vh',overflowY:'auto' }}>
       <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14 }}>
         <span style={{ fontSize:16,fontWeight:600 }}>{title}</span>
         <button type="button" onClick={onClose} style={{ margin:0,padding:6,background:'none',border:'none',color:'var(--muted)',cursor:'pointer',fontSize:20,lineHeight:1 }}>✕</button>
@@ -64,13 +71,33 @@ export default function EntryPage({
   const [m, setM] = useState(today().slice(0, 7));
   const [err, setErr] = useState('');
   const [localOpen, setLocalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [acctFilter, setAcctFilter] = useState('all');
   const [isMobile, setIsMobile] = useState(false);
   const [form, setForm] = useState({ entry_date: today(), details: '', category: '', amount: '', account_id: '' });
 
-  const isOpen = open !== undefined ? open : localOpen;
-  const close = () => { setErr(''); onClose ? onClose() : setLocalOpen(false); };
+  const isOpen = editingId !== null || (open !== undefined ? open : localOpen);
+
+  const resetForm = (defaultAcctId) => {
+    setForm({
+      entry_date: today(),
+      details: '',
+      category: '',
+      amount: '',
+      account_id: defaultAcctId ?? (accts[0]?.id || ''),
+    });
+  };
+
+  const close = () => {
+    setErr('');
+    if (editingId !== null) {
+      setEditingId(null);
+      resetForm();
+      return;
+    }
+    onClose ? onClose() : setLocalOpen(false);
+  };
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 640px)');
@@ -109,21 +136,59 @@ export default function EntryPage({
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const an = (id) => (accts.find((x) => x.id === id) || {}).name || '';
 
-  const add = async (e) => {
+  const startEdit = (row) => {
+    setErr('');
+    setEditingId(row.id);
+    setForm({
+      entry_date: row.entry_date || today(),
+      details: row.details || '',
+      category: row.category || '',
+      amount: String(row.amount ?? ''),
+      account_id: row.account_id || (accts[0]?.id || ''),
+    });
+  };
+
+  const saveEntry = async (e) => {
     if (e) e.preventDefault();
     if (saving) return;
     const a = parseFloat(form.amount);
-    if (!form.details.trim() || !(a > 0) || !form.account_id) return setErr('Enter details, an amount above 0 and an account.');
+    if (!form.details.trim() || !(a > 0) || !form.account_id) {
+      return setErr('Enter details, an amount above 0 and an account.');
+    }
     setSaving(true);
-    const r = await sb.from(table).insert({ entry_date: form.entry_date, details: form.details.trim(), category: form.category.trim() || null, amount: a, account_id: form.account_id });
+    const payload = {
+      entry_date: form.entry_date,
+      details: form.details.trim(),
+      category: form.category.trim() || null,
+      amount: a,
+      account_id: form.account_id,
+    };
+
+    const r = editingId !== null
+      ? await sb.from(table).update(payload).eq('id', editingId)
+      : await sb.from(table).insert(payload);
+
     setSaving(false);
     if (r.error) return setErr(r.error.message);
-    setErr(''); setForm((p) => ({ ...p, details: '', amount: '' })); close(); load();
+
+    setErr('');
+    if (editingId !== null) {
+      setEditingId(null);
+      resetForm();
+    } else {
+      setForm((p) => ({ ...p, details: '', amount: '' }));
+      close();
+    }
+    load();
   };
 
   const del = async (id) => {
     if (confirm('Delete this ' + noun + '?')) {
       await sb.from(table).delete().eq('id', id);
+      if (editingId === id) {
+        setEditingId(null);
+        resetForm();
+      }
       load();
     }
   };
@@ -254,7 +319,14 @@ export default function EntryPage({
         white-space: nowrap;
       }
 
-      .entry-reg-del {
+      .entry-reg-actions {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 2px;
+      }
+
+      .entry-reg-act {
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -268,7 +340,7 @@ export default function EntryPage({
         text-decoration: none;
       }
 
-      .entry-reg-del:hover {
+      .entry-reg-act:hover {
         color: var(--ink);
         background: var(--panel);
       }
@@ -330,7 +402,7 @@ export default function EntryPage({
         <button type="button" style={filterBtnStyle('cash')} onClick={()=>setAcctFilter('cash')}>Cash</button>
       </div>
       <div style={{ display:'flex',gap:10,flexWrap:'wrap' }}>
-        {renderActions && renderActions({ openModal: () => { setErr(''); setLocalOpen(true); } })}
+        {renderActions && renderActions({ openModal: () => { setErr(''); setEditingId(null); resetForm(); setLocalOpen(true); } })}
         <button type="button" className="alt" onClick={csv}>Export CSV</button>
       </div>
       {!isOpen && err && <p className="err">{err}</p>}
@@ -349,7 +421,7 @@ export default function EntryPage({
               {!hideCategory && <th className="entry-col-desktop" style={{ width: 110 }}>Category</th>}
               {!hideAccount && <th className="entry-col-desktop" style={{ width: 105 }}>Account</th>}
               <th style={{ width: 84, textAlign: 'right' }}>Amount</th>
-              <th style={{ width: 24 }}></th>
+              <th style={{ width: 56 }}></th>
             </tr>
           </thead>
           <tbody>
@@ -371,7 +443,12 @@ export default function EntryPage({
                   )}
                   <td className="n" style={{ textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>{f(x.a)}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <a className="entry-reg-del" title={'Delete ' + noun} onClick={() => del(x.id)}>×</a>
+                    <span className="entry-reg-actions">
+                      <a className="entry-reg-act" title={'Edit ' + noun} onClick={() => startEdit(x)}>
+                        <PencilIcon />
+                      </a>
+                      <a className="entry-reg-act" title={'Delete ' + noun} onClick={() => del(x.id)}>×</a>
+                    </span>
                   </td>
                 </tr>
               );
@@ -380,7 +457,7 @@ export default function EntryPage({
         </table>
       </div>
     </div>
-    {isOpen && <Modal title={'Add ' + noun} onClose={close}><form onSubmit={add}>
+    {isOpen && <Modal title={(editingId !== null ? 'Edit ' : 'Add ') + noun} onClose={close}><form onSubmit={saveEntry}>
       <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Date</label>
       <input type="date" value={form.entry_date} onChange={set('entry_date')} style={modalInputStyle} />
       <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Details</label>
@@ -392,7 +469,7 @@ export default function EntryPage({
       <select value={form.account_id} onChange={set('account_id')} style={modalInputStyle}>{accts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
       <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Amount</label>
       <input type="number" step="0.01" min="0" value={form.amount} onChange={set('amount')} style={modalInputStyle} />
-      <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Add'}</button><p className="err">{err}</p>
+      <button type="submit" disabled={saving}>{saving ? 'Saving…' : editingId !== null ? 'Save' : 'Add'}</button><p className="err">{err}</p>
     </form></Modal>}
   </>);
 }
