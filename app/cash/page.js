@@ -11,6 +11,7 @@ const dmy2 = (v) => {
 /* ── tiny atoms ─────────────────────────────────────────── */
 const Inp = ({ style: s, ...p }) => (
   <input
+    className="cash-control"
     style={{
       width: '100%',
       padding: '9px 11px',
@@ -27,6 +28,7 @@ const Inp = ({ style: s, ...p }) => (
 
 const Sel = ({ children, style: s, ...p }) => (
   <select
+    className="cash-control"
     style={{
       width: '100%',
       padding: '9px 11px',
@@ -45,9 +47,10 @@ const Sel = ({ children, style: s, ...p }) => (
 
 const Btn = ({ alt, style: s, ...p }) => (
   <button
+    className={alt ? 'cash-btn cash-btn-alt' : 'cash-btn cash-btn-primary'}
     style={{
       margin: 0,
-      background: alt ? 'transparent' : 'var(--accent)',
+      background: alt ? 'var(--panel)' : 'var(--accent)',
       color: alt ? 'var(--ink)' : 'var(--on)',
       border: alt ? '1px solid var(--line)' : 'none',
       borderRadius: 10,
@@ -55,6 +58,10 @@ const Btn = ({ alt, style: s, ...p }) => (
       font: 'inherit',
       fontWeight: 600,
       cursor: 'pointer',
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
       ...s,
     }}
     {...p}
@@ -218,7 +225,7 @@ export default function Cash() {
     }
 
     let running = opening;
-    const rows = [
+    return [
       {
         d: '',
         t: filterMonth ? 'Opening balance' : 'Initial opening balance',
@@ -226,6 +233,7 @@ export default function Cash() {
         v: null,
         r: opening,
         isSummary: true,
+        summaryKind: 'open',
       },
       ...visibleEvents.map((x) => ({ ...x, r: (running += x.v) })),
       {
@@ -235,10 +243,9 @@ export default function Cash() {
         v: null,
         r: running,
         isSummary: true,
+        summaryKind: 'close',
       },
     ];
-
-    return rows;
   }, [A, S, E, T, sel, filterMonth]);
 
   const txCount = useMemo(
@@ -324,11 +331,167 @@ export default function Cash() {
     l.click();
   };
 
-  const lk = { cursor: 'pointer', fontSize: 11, color: 'var(--muted)' };
-
   return (
     <>
       <style>{`
+        .cash-topbar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          flex-wrap: wrap;
+          margin-bottom: 18px;
+        }
+
+        .cash-topbar h1 {
+          margin: 0;
+        }
+
+        .cash-actions {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+
+        .cash-btn {
+          transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+        }
+
+        .cash-btn-primary {
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+        }
+
+        .cash-btn:hover {
+          transform: translateY(-1px);
+        }
+
+        .cash-control:focus {
+          outline: none;
+          border-color: var(--accent) !important;
+        }
+
+        .cash-bal-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+          gap: 12px;
+          margin-bottom: 20px;
+        }
+
+        .cash-bal-card {
+          position: relative;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          padding: 15px 16px;
+          border-radius: 14px;
+          border: 1px solid var(--line);
+          background: var(--panel);
+          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+          transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+          cursor: pointer;
+        }
+
+        .cash-bal-card:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+        }
+
+        .cash-bal-card.is-selected {
+          border-color: var(--accent);
+          box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+        }
+
+        .cash-bal-total {
+          cursor: default;
+          background: linear-gradient(145deg, var(--panel) 0%, var(--bg) 100%);
+          border: 1px solid var(--accent);
+        }
+
+        .cash-bal-total:hover {
+          transform: none;
+        }
+
+        .cash-bal-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          margin-bottom: 8px;
+        }
+
+        .cash-bal-name {
+          font-size: 12.5px;
+          font-weight: 600;
+          color: var(--muted);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        .cash-type-pill {
+          font-size: 10px;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+          padding: 2px 7px;
+          border-radius: 999px;
+          flex-shrink: 0;
+        }
+
+        .cash-type-bank {
+          background: rgba(26, 95, 168, 0.1);
+          color: #1a5fa8;
+        }
+
+        .cash-type-cash {
+          background: rgba(39, 174, 96, 0.12);
+          color: #218c4e;
+        }
+
+        .cash-type-total {
+          background: var(--accent);
+          color: var(--on);
+        }
+
+        .cash-bal-val {
+          font-size: 16px;
+          font-weight: 700;
+          letter-spacing: -0.01em;
+          color: var(--ink);
+          margin-bottom: 10px;
+        }
+
+        .cash-card-foot {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding-top: 8px;
+          border-top: 1px solid var(--line);
+        }
+
+        .cash-pill-act {
+          font-size: 11px;
+          font-weight: 600;
+          color: var(--muted);
+          padding: 3px 9px;
+          border-radius: 7px;
+          border: 1px solid var(--line);
+          background: var(--bg);
+          cursor: pointer;
+          text-decoration: none;
+          transition: color 0.12s ease, border-color 0.12s ease;
+        }
+
+        .cash-pill-act:hover {
+          color: var(--ink);
+          border-color: var(--muted);
+        }
+
+        .cash-pill-act.is-danger:hover {
+          color: #c0392b;
+          border-color: rgba(192, 57, 43, 0.4);
+        }
+
         .cash-controls-row {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -342,6 +505,16 @@ export default function Cash() {
           align-items: center;
           justify-content: flex-start;
           margin-bottom: 10px;
+        }
+
+        .cash-count-badge {
+          font-size: 11px;
+          font-weight: 600;
+          color: var(--muted);
+          background: var(--bg);
+          border: 1px solid var(--line);
+          padding: 2px 9px;
+          border-radius: 999px;
         }
 
         .entry-reg-wrap {
@@ -384,8 +557,14 @@ export default function Cash() {
           background: var(--bg);
         }
 
-        .entry-reg-summary {
+        .entry-reg-summary td {
           background: var(--bg);
+          color: var(--ink);
+        }
+
+        .entry-reg-summary-close td {
+          border-top: 1.5px solid var(--line);
+          border-bottom: none;
         }
 
         .entry-reg-del {
@@ -408,6 +587,19 @@ export default function Cash() {
         }
 
         @media (max-width: 640px) {
+          .cash-bal-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+          }
+
+          .cash-bal-card {
+            padding: 12px 12px;
+          }
+
+          .cash-bal-total {
+            grid-column: 1 / -1;
+          }
+
           .cash-controls-row {
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 8px;
@@ -456,33 +648,70 @@ export default function Cash() {
         }
       `}</style>
 
-      <h1>Cash &amp; Accounts</h1>
-
-      {/* ── action buttons ── */}
-      <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
-        <Btn onClick={() => { setErr(''); setModal('transfer'); }}>⇄ Transfer</Btn>
-        <Btn alt onClick={() => { setErr(''); setModal('addaccount'); }}>+ Add account</Btn>
+      {/* ── header & action buttons ── */}
+      <div className="cash-topbar">
+        <h1>Cash &amp; Accounts</h1>
+        <div className="cash-actions">
+          <Btn onClick={() => { setErr(''); setModal('transfer'); }}>⇄ Transfer</Btn>
+          <Btn alt onClick={() => { setErr(''); setModal('addaccount'); }}>+ Add account</Btn>
+        </div>
       </div>
 
       {err && <p className="err" style={{ marginBottom: 12 }}>{err}</p>}
 
       {/* ── balance cards ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 10, marginBottom: 20 }}>
-        {A.map((a) => (
-          <div key={a.id} className="card" style={{ padding: 14 }}>
-            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>{a.name}</div>
-            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink)', marginBottom: 8 }}>
-              {f(bal[a.id] || 0)}
+      <div className="cash-bal-grid">
+        {A.map((a) => {
+          const isCash = (a.type || '').toLowerCase() === 'cash';
+          const isSelected = a.id === sel;
+          return (
+            <div
+              key={a.id}
+              className={`cash-bal-card ${isSelected ? 'is-selected' : ''}`}
+              onClick={() => setSel(a.id)}
+              title={`View ${a.name} statement`}
+            >
+              <div>
+                <div className="cash-bal-top">
+                  <span className="cash-bal-name">{a.name}</span>
+                  <span className={`cash-type-pill ${isCash ? 'cash-type-cash' : 'cash-type-bank'}`}>
+                    {isCash ? 'Cash' : 'Bank'}
+                  </span>
+                </div>
+                <div className="cash-bal-val">
+                  {f(bal[a.id] || 0)}
+                </div>
+              </div>
+              <div className="cash-card-foot" onClick={(e) => e.stopPropagation()}>
+                <a
+                  className="cash-pill-act"
+                  onClick={() => { setEditing({ ...a }); setErr(''); setModal('edit'); }}
+                >
+                  Edit
+                </a>
+                <a
+                  className="cash-pill-act is-danger"
+                  onClick={() => rmA(a)}
+                >
+                  Delete
+                </a>
+              </div>
             </div>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <a style={lk} onClick={() => { setEditing({ ...a }); setErr(''); setModal('edit'); }}>Edit</a>
-              <a style={lk} onClick={() => rmA(a)}>Delete</a>
+          );
+        })}
+        <div className="cash-bal-card cash-bal-total">
+          <div>
+            <div className="cash-bal-top">
+              <span className="cash-bal-name">Total Balance</span>
+              <span className="cash-type-pill cash-type-total">All</span>
+            </div>
+            <div className="cash-bal-val" style={{ marginBottom: 0 }}>
+              {f(total)}
             </div>
           </div>
-        ))}
-        <div className="card" style={{ padding: 14 }}>
-          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Total</div>
-          <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>{f(total)}</div>
+          <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
+            Across {A.length} {A.length === 1 ? 'account' : 'accounts'}
+          </div>
         </div>
       </div>
 
@@ -491,9 +720,9 @@ export default function Cash() {
 
         {/* account statement */}
         <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
             <h2 style={{ margin: 0 }}>Account statement</h2>
-            <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+            <span className="cash-count-badge">
               {txCount} {txCount === 1 ? 'entry' : 'entries'}
             </span>
           </div>
@@ -527,7 +756,14 @@ export default function Cash() {
               </thead>
               <tbody>
                 {stmt.length ? stmt.map((x, i) => (
-                  <tr key={i} className={x.isSummary ? 'entry-reg-summary' : 'entry-reg-row'}>
+                  <tr
+                    key={i}
+                    className={
+                      x.isSummary
+                        ? `entry-reg-summary ${x.summaryKind === 'close' ? 'entry-reg-summary-close' : ''}`
+                        : 'entry-reg-row'
+                    }
+                  >
                     <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)', fontWeight: 500 }}>
                       {x.d ? dmy2(x.d) : '—'}
                     </td>
@@ -563,9 +799,9 @@ export default function Cash() {
 
         {/* transfer history */}
         <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
             <h2 style={{ margin: 0 }}>Transfer history</h2>
-            <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+            <span className="cash-count-badge">
               {hist.length} {hist.length === 1 ? 'transfer' : 'transfers'}
             </span>
           </div>
