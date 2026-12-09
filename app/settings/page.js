@@ -62,26 +62,51 @@ function BonusTab() {
   const [saved, setSaved] = useState(false);
   const [form, setForm] = useState({ revenue_from:'', revenue_to:'', bonus_amount:'' });
 
+  const [original, setOriginal] = useState([]); // ranges as stored in the database
+  const [saving, setSaving] = useState(false);
+
   const load = async () => {
     const r = await sb.from('bonus_ranges').select('*').order('revenue_from');
-    if (r.data) setRanges(r.data);
+    if (r.data) { setRanges(r.data); setOriginal(r.data); }
   };
   useEffect(() => { load(); }, []);
 
   const updateRange = (id, field, value) => setRanges(prev => prev.map(r => r.id === id ? { ...r, [field]: value } : r));
 
-  const saveRange = async (range) => {
-    const problem = validateRange(range, ranges.filter(x => x.id !== range.id));
-    if (problem) return setErr(problem);
-    setErr('');
-    const r = await sb.from('bonus_ranges').update({ revenue_from: parseFloat(range.revenue_from), revenue_to: range.revenue_to === '' || range.revenue_to === null ? null : parseFloat(range.revenue_to), bonus_amount: parseFloat(range.bonus_amount) }).eq('id', range.id);
-    if (r.error) return setErr(r.error.message);
+  const sameRange = (a, b) => String(a.revenue_from) === String(b.revenue_from)
+    && String(a.revenue_to ?? '') === String(b.revenue_to ?? '')
+    && String(a.bonus_amount) === String(b.bonus_amount);
+  const isDirty = (r) => { const o = original.find(x => x.id === r.id); return !o || !sameRange(o, r); };
+  const dirtyCount = ranges.filter(isDirty).length;
+
+  // One button saves every edited row. All rows are validated together first; nothing is written if any row is invalid.
+  const saveAll = async () => {
+    const dirty = ranges.filter(isDirty);
+    if (!dirty.length) return;
+    for (const r of ranges) {
+      const problem = validateRange(r, ranges.filter(x => x.id !== r.id));
+      if (problem) return setErr(`Range starting at ${r.revenue_from === '' ? '(blank)' : r.revenue_from}: ${problem}`);
+    }
+    setErr(''); setSaving(true);
+    const results = await Promise.all(dirty.map(r => sb.from('bonus_ranges').update({
+      revenue_from: parseFloat(r.revenue_from),
+      revenue_to: r.revenue_to === '' || r.revenue_to === null ? null : parseFloat(r.revenue_to),
+      bonus_amount: parseFloat(r.bonus_amount),
+    }).eq('id', r.id)));
+    setSaving(false);
+    const failed = results.find(x => x.error);
+    if (failed) { setErr('Some changes could not be saved: ' + failed.error.message); return load(); }
     setSaved(true); setTimeout(() => setSaved(false), 2000); load();
   };
 
+  const discardAll = () => { setRanges(original); setErr(''); };
+
   const deleteRange = async (id) => {
     if (!confirm('Delete this range?')) return;
-    await sb.from('bonus_ranges').delete().eq('id', id); load();
+    const r = await sb.from('bonus_ranges').delete().eq('id', id);
+    if (r.error) return setErr(r.error.message);
+    setRanges(prev => prev.filter(x => x.id !== id));
+    setOriginal(prev => prev.filter(x => x.id !== id));
   };
 
   const addRange = async () => {
@@ -90,9 +115,12 @@ function BonusTab() {
     const bonus = parseFloat(form.bonus_amount);
     const problem = validateRange(form, ranges);
     if (problem) return setErr(problem);
-    const r = await sb.from('bonus_ranges').insert({ revenue_from:from, revenue_to:to, bonus_amount:bonus });
+    const r = await sb.from('bonus_ranges').insert({ revenue_from:from, revenue_to:to, bonus_amount:bonus }).select().single();
     if (r.error) return setErr(r.error.message);
-    setErr(''); setForm({ revenue_from:'', revenue_to:'', bonus_amount:'' }); load();
+    const byFrom = (a, b) => Number(a.revenue_from) - Number(b.revenue_from);
+    setRanges(prev => [...prev, r.data].sort(byFrom));
+    setOriginal(prev => [...prev, r.data].sort(byFrom));
+    setErr(''); setForm({ revenue_from:'', revenue_to:'', bonus_amount:'' });
   };
 
   const label = (r) => {
@@ -106,7 +134,6 @@ function BonusTab() {
       <div className="card">
         <h2>Bonus ranges</h2>
         <p style={{ fontSize:12,color:'var(--muted)',marginBottom:14 }}>Monthly revenue thresholds that determine staff bonus. Leave "To" blank for "and above".</p>
-        {saved && <p style={{ fontSize:12,color:'#27ae60',marginBottom:8 }}>Saved.</p>}
         {ranges.length > 0 && findGaps(ranges).length > 0 && (
           <p style={{ fontSize:12,color:'#b9770e',marginBottom:8 }}>
             No bonus rule covers: {findGaps(ranges).map(([a,b]) => b === Infinity ? `MVR ${f(a)} and above` : `MVR ${f(a)} – ${f(b)}`).join(', ')}. Revenue in those gaps pays no bonus.
@@ -117,16 +144,22 @@ function BonusTab() {
           {['From','To','Bonus',''].map(h => <span key={h} style={{ fontSize:11,fontWeight:600,color:'var(--muted)' }}>{h}</span>)}
         </div>
         {ranges.map(r => (
-          <div key={r.id} style={{ display:'grid',gridTemplateColumns:'1fr 1fr 1fr auto',gap:6,marginBottom:6,alignItems:'center' }}>
+          <div key={r.id} style={{ display:'grid',gridTemplateColumns:'1fr 1fr 1fr auto',gap:6,marginBottom:6,alignItems:'center',borderLeft:isDirty(r)?'3px solid var(--accent)':'3px solid transparent',paddingLeft:6 }}>
             <Inp type="number" value={r.revenue_from} onChange={e => updateRange(r.id,'revenue_from',e.target.value)}/>
             <Inp type="number" value={r.revenue_to??''} placeholder="∞" onChange={e => updateRange(r.id,'revenue_to',e.target.value)}/>
             <Inp type="number" value={r.bonus_amount} onChange={e => updateRange(r.id,'bonus_amount',e.target.value)}/>
             <div style={{ display:'flex',gap:4 }}>
-              <Btn onClick={()=>saveRange(r)} style={{ padding:'6px 8px',fontSize:12 }}>Save</Btn>
               <Btn alt onClick={()=>deleteRange(r.id)} style={{ padding:'6px 8px',fontSize:12 }}>✕</Btn>
             </div>
           </div>
         ))}
+        <div style={{ display:'flex',alignItems:'center',justifyContent:'flex-end',gap:8,marginTop:8 }}>
+          {dirtyCount > 0 && <span style={{ fontSize:12,color:'var(--muted)',marginRight:'auto' }}>{dirtyCount} unsaved change{dirtyCount>1?'s':''}</span>}
+          {dirtyCount > 0 && <Btn alt disabled={saving} onClick={discardAll}>Discard</Btn>}
+          <Btn disabled={dirtyCount===0||saving} onClick={saveAll} style={{ opacity:dirtyCount===0?.5:1,background:saved?'#27ae60':undefined,color:saved?'#fff':undefined }}>
+            {saving?'Saving…':saved?'Saved!':'Save all changes'}
+          </Btn>
+        </div>
         <div style={{ borderTop:'1px solid var(--line)',marginTop:10,paddingTop:10 }}>
           <p style={{ fontSize:12,fontWeight:600,color:'var(--muted)',marginBottom:8 }}>Add new range</p>
           <div style={{ display:'grid',gridTemplateColumns:'1fr 1fr 1fr auto',gap:6,alignItems:'center' }}>
@@ -139,8 +172,8 @@ function BonusTab() {
       </div>
       <div className="card">
         <h2>Current rules</h2>
-        <p style={{ fontSize:12,color:'var(--muted)',marginBottom:14 }}>Active bonus rules applied when recording salary payments.</p>
-        {ranges.map(r => (
+        <p style={{ fontSize:12,color:'var(--muted)',marginBottom:14 }}>Active bonus rules applied when recording salary payments (saved values only).</p>
+        {original.map(r => (
           <div key={r.id} style={{ display:'flex',justifyContent:'space-between',padding:'9px 0',borderBottom:'1px solid var(--line)',fontSize:13 }}>
             <span style={{ color:'var(--muted)' }}>{label(r)}</span>
             <span style={{ fontWeight:600,color:+r.bonus_amount===0?'var(--muted)':'var(--ink)' }}>{+r.bonus_amount===0?'No bonus':`MVR ${f(r.bonus_amount)}`}</span>
