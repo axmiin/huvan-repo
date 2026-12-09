@@ -652,8 +652,10 @@ export default function Cash() {
       <div className="cash-topbar">
         <h1>Cash &amp; Accounts</h1>
         <div className="cash-actions">
-          <Btn onClick={() => { setErr(''); setModal('transfer'); }}>⇄ Transfer</Btn>
-          <Btn alt onClick={() => { setErr(''); setModal('addaccount'); }}>+ Add account</Btn>
+          <span className="wr" style={{ display:'contents' }}>
+            <Btn onClick={() => { setErr(''); setModal('transfer'); }}>⇄ Transfer</Btn>
+            <Btn alt onClick={() => { setErr(''); setModal('addaccount'); }}>+ Add account</Btn>
+          </span>
         </div>
       </div>
 
@@ -684,13 +686,13 @@ export default function Cash() {
               </div>
               <div className="cash-card-foot" onClick={(e) => e.stopPropagation()}>
                 <a
-                  className="cash-pill-act"
+                  className="cash-pill-act wr"
                   onClick={() => { setEditing({ ...a }); setErr(''); setModal('edit'); }}
                 >
                   Edit
                 </a>
                 <a
-                  className="cash-pill-act is-danger"
+                  className="cash-pill-act is-danger wr"
                   onClick={() => rmA(a)}
                 >
                   Delete
@@ -837,7 +839,7 @@ export default function Cash() {
                       {f(x.amount)}
                     </td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      <a className="entry-reg-del" title="Delete transfer" onClick={() => delT(x.id)}>×</a>
+                      <a className="entry-reg-del wr" title="Delete transfer" onClick={() => delT(x.id)}>×</a>
                     </td>
                   </tr>
                 )) : (

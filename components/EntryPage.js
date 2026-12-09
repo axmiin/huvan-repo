@@ -402,7 +402,7 @@ export default function EntryPage({
         <button type="button" style={filterBtnStyle('cash')} onClick={()=>setAcctFilter('cash')}>Cash</button>
       </div>
       <div style={{ display:'flex',gap:10,flexWrap:'wrap' }}>
-        {renderActions && renderActions({ openModal: () => { setErr(''); setEditingId(null); resetForm(); setLocalOpen(true); } })}
+        {renderActions && <span className="wr" style={{ display:'contents' }}>{renderActions({ openModal: () => { setErr(''); setEditingId(null); resetForm(); setLocalOpen(true); } })}</span>}
         <button type="button" className="alt" onClick={csv}>Export CSV</button>
       </div>
       {!isOpen && err && <p className="err">{err}</p>}
@@ -443,7 +443,7 @@ export default function EntryPage({
                   )}
                   <td className="n" style={{ textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>{f(x.a)}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <span className="entry-reg-actions">
+                    <span className="entry-reg-actions wr">
                       <a className="entry-reg-act" title={'Edit ' + noun} onClick={() => startEdit(x)}>
                         <PencilIcon />
                       </a>

@@ -597,7 +597,7 @@ export default function MenuPage() {
 
         {/* ══ ADMIN FAB ════════════════════════════════════════════════════ */}
         {isAdmin && (
-          <button className="menu-fab" onClick={() => { setAdminOpen(true); setErr(''); }} title="Manage menu">
+          <button className="menu-fab wr" onClick={() => { setAdminOpen(true); setErr(''); }} title="Manage menu">
             ⚙️
           </button>
         )}

@@ -56,7 +56,7 @@ const findGaps = (ranges) => {
 };
 
 /* ── Tab 1: Payroll & Bonus ── */
-function BonusTab() {
+function BonusTab({ readOnly = false }) {
   const [ranges, setRanges] = useState([]);
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState(false);
@@ -145,22 +145,22 @@ function BonusTab() {
         </div>
         {ranges.map(r => (
           <div key={r.id} style={{ display:'grid',gridTemplateColumns:'1fr 1fr 1fr auto',gap:6,marginBottom:6,alignItems:'center',borderLeft:isDirty(r)?'3px solid var(--accent)':'3px solid transparent',paddingLeft:6 }}>
-            <Inp type="number" value={r.revenue_from} onChange={e => updateRange(r.id,'revenue_from',e.target.value)}/>
-            <Inp type="number" value={r.revenue_to??''} placeholder="∞" onChange={e => updateRange(r.id,'revenue_to',e.target.value)}/>
-            <Inp type="number" value={r.bonus_amount} onChange={e => updateRange(r.id,'bonus_amount',e.target.value)}/>
-            <div style={{ display:'flex',gap:4 }}>
+            <Inp type="number" disabled={readOnly} value={r.revenue_from} onChange={e => updateRange(r.id,'revenue_from',e.target.value)}/>
+            <Inp type="number" disabled={readOnly} value={r.revenue_to??''} placeholder="∞" onChange={e => updateRange(r.id,'revenue_to',e.target.value)}/>
+            <Inp type="number" disabled={readOnly} value={r.bonus_amount} onChange={e => updateRange(r.id,'bonus_amount',e.target.value)}/>
+            <div className="wr" style={{ display:'flex',gap:4 }}>
               <Btn alt onClick={()=>deleteRange(r.id)} style={{ padding:'6px 8px',fontSize:12 }}>✕</Btn>
             </div>
           </div>
         ))}
-        <div style={{ display:'flex',alignItems:'center',justifyContent:'flex-end',gap:8,marginTop:8 }}>
+        <div className="wr" style={{ display:'flex',alignItems:'center',justifyContent:'flex-end',gap:8,marginTop:8 }}>
           {dirtyCount > 0 && <span style={{ fontSize:12,color:'var(--muted)',marginRight:'auto' }}>{dirtyCount} unsaved change{dirtyCount>1?'s':''}</span>}
           {dirtyCount > 0 && <Btn alt disabled={saving} onClick={discardAll}>Discard</Btn>}
           <Btn disabled={dirtyCount===0||saving} onClick={saveAll} style={{ opacity:dirtyCount===0?.5:1,background:saved?'#27ae60':undefined,color:saved?'#fff':undefined }}>
             {saving?'Saving…':saved?'Saved!':'Save all changes'}
           </Btn>
         </div>
-        <div style={{ borderTop:'1px solid var(--line)',marginTop:10,paddingTop:10 }}>
+        <div className="wr" style={{ borderTop:'1px solid var(--line)',marginTop:10,paddingTop:10 }}>
           <p style={{ fontSize:12,fontWeight:600,color:'var(--muted)',marginBottom:8 }}>Add new range</p>
           <div style={{ display:'grid',gridTemplateColumns:'1fr 1fr 1fr auto',gap:6,alignItems:'center' }}>
             <Inp type="number" placeholder="From" value={form.revenue_from} onChange={e=>setForm({...form,revenue_from:e.target.value})}/>
@@ -185,38 +185,44 @@ function BonusTab() {
 }
 
 /* ── Tab 2: Users & Permissions ── */
+const ROLES = [
+  { key:'owner', label:'Owner', desc:'Full access, including payroll, settings and user management.' },
+  { key:'staff', label:'Staff', desc:'Record and edit day-to-day entries. No payroll or settings.' },
+  { key:'viewer', label:'Viewer', desc:'Can see everything but cannot change anything.' },
+  { key:'pending', label:'Pending', desc:'New signup. No access until approved.' },
+];
+const roleLabel = (k) => (ROLES.find(r => r.key === k) || ROLES[3]).label;
+const initials = (email) => (email || '?').split('@')[0].replace(/[^a-z0-9]/gi, ' ').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('') || '?';
+
 function UsersTab({ currentUserId }) {
   const [users, setUsers] = useState([]);
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState('');
+  const [busy, setBusy] = useState('');
   const [savedRoles, setSavedRoles] = useState({}); // roles as stored in the database, ignoring unsaved dropdown edits
 
   const load = async () => {
     const r = await sb.from('profiles').select('id,email,role').order('email');
     if (r.data) {
-      setSavedRoles(Object.fromEntries(r.data.map(u => [u.id, u.role])));
-      const sorted = [...r.data].sort((a, b) => {
-        if (a.role === 'pending' && b.role !== 'pending') return -1;
-        if (a.role !== 'pending' && b.role === 'pending') return 1;
-        return (a.email || '').localeCompare(b.email || '');
-      });
-      setUsers(sorted);
+      setSavedRoles(Object.fromEntries(r.data.map(u => [u.id, u.role || 'pending'])));
+      setUsers([...r.data].sort((a, b) => (a.email || '').localeCompare(b.email || '')));
     }
   };
   useEffect(() => { load(); }, []);
 
   const changeRole = (id, role) => setUsers(prev => prev.map(u => u.id === id ? { ...u, role } : u));
+  const ownersLeft = (excludeId) => users.filter(u => u.id !== excludeId && savedRoles[u.id] === 'owner').length;
 
-  // Owners as currently stored in the database (ignores unsaved dropdown edits).
-
-  const saveUser = async (user) => {
+  const saveUser = async (user, roleOverride) => {
+    const role = roleOverride || user.role || 'pending';
     setErr('');
     if (user.id === currentUserId) return setErr('You cannot change your own role.');
-    const remainingOwners = users.filter(u => u.id !== user.id && savedRoles[u.id] === 'owner').length;
-    if (savedRoles[user.id] === 'owner' && user.role !== 'owner' && remainingOwners === 0) {
+    if (savedRoles[user.id] === 'owner' && role !== 'owner' && ownersLeft(user.id) === 0) {
       return setErr('You cannot demote the last owner - promote someone else to owner first.');
     }
-    const r = await sb.from('profiles').update({ role: user.role }).eq('id', user.id);
+    setBusy(user.id);
+    const r = await sb.from('profiles').update({ role }).eq('id', user.id);
+    setBusy('');
     if (r.error) return setErr(r.error.message);
     setSaved(user.id);
     setTimeout(() => setSaved(''), 2000);
@@ -225,9 +231,7 @@ function UsersTab({ currentUserId }) {
 
   const removeUser = async (user) => {
     if (user.id === currentUserId) return;
-    if (savedRoles[user.id] === 'owner' && users.filter(u => savedRoles[u.id] === 'owner').length <= 1) {
-      return setErr('You cannot remove the last owner.');
-    }
+    if (savedRoles[user.id] === 'owner' && ownersLeft(user.id) === 0) return setErr('You cannot remove the last owner.');
     if (!confirm(`Remove ${user.email || 'this user'}? They will lose access immediately.`)) return;
     setErr('');
     const r = await sb.rpc('delete_user_account', { target_user_id: user.id });
@@ -235,32 +239,61 @@ function UsersTab({ currentUserId }) {
     load();
   };
 
+  const row = (u) => {
+    const isMe = u.id === currentUserId;
+    const dirty = (u.role || 'pending') !== savedRoles[u.id];
+    const isPending = savedRoles[u.id] === 'pending';
+    return (
+      <div key={u.id} className={'urow' + (isPending ? ' pending' : '')}>
+        <div className="uwho">
+          <div className="uav">{initials(u.email)}</div>
+          <div className="uinfo">
+            <div className="uemail" title={u.email || ''}>{u.email || '—'}</div>
+            <div className="usub">{isMe ? 'You · ' : ''}{roleLabel(savedRoles[u.id])}{dirty ? ' · unsaved change' : ''}</div>
+          </div>
+        </div>
+        <div className="uact">
+          {isPending && !isMe && (
+            <>
+              <button type="button" className="ubtn" disabled={busy === u.id} onClick={() => saveUser(u, 'staff')}>Approve as staff</button>
+              <button type="button" className="ubtn alt" disabled={busy === u.id} onClick={() => saveUser(u, 'viewer')}>Viewer</button>
+            </>
+          )}
+          {!isPending && (
+            <>
+              <select value={u.role || 'pending'} disabled={isMe} title={isMe ? 'You cannot change your own role' : undefined} onChange={e => changeRole(u.id, e.target.value)} aria-label={'Role for ' + (u.email || 'user')}>
+                {ROLES.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
+              </select>
+              <button type="button" className="ubtn" disabled={isMe || !dirty || busy === u.id} onClick={() => saveUser(u)}
+                style={saved === u.id ? { background:'#27ae60', color:'#fff' } : undefined}>
+                {saved === u.id ? 'Saved' : busy === u.id ? 'Saving…' : 'Save'}
+              </button>
+            </>
+          )}
+          {!isMe && <button type="button" className="ubtn danger" title="Remove user" aria-label={'Remove ' + (u.email || 'user')} onClick={() => removeUser(u)}>✕</button>}
+        </div>
+      </div>
+    );
+  };
+
+  const pending = users.filter(u => savedRoles[u.id] === 'pending');
+  const team = users.filter(u => savedRoles[u.id] !== 'pending');
+
   return (
     <div className="card">
       <h2>Users & permissions</h2>
-      <p style={{ fontSize:12,color:'var(--muted)',marginBottom:14 }}>Approve new staff signups or update roles. Only owners can access this page.</p>
-      {err && <p className="err" style={{ marginBottom:8 }}>{err}</p>}
-      <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8,paddingBottom:4,borderBottom:'1px solid var(--line)' }}>
-        <span style={{ fontSize:11,fontWeight:600,color:'var(--muted)' }}>Email</span>
-        <span style={{ fontSize:11,fontWeight:600,color:'var(--muted)' }}>Role & Actions</span>
+      <p style={{ fontSize:12,color:'var(--muted)',marginBottom:14 }}>Approve new signups and choose what each person can do. Only owners can open this tab.</p>
+      <div className="roles-legend">
+        {ROLES.map(r => <div key={r.key}><b>{r.label}</b>{r.desc}</div>)}
       </div>
-      {users.map(u => (
-        <div key={u.id} style={{ display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:10,padding:'10px 0',borderBottom:'1px solid var(--line)' }}>
-          <div style={{ display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',minWidth:150,flex:'1 1 180px' }}>
-            <span style={{ fontSize:13,color:'var(--ink)',wordBreak:'break-all' }}>{u.email||'—'}{u.id === currentUserId && <span style={{ color:'var(--muted)' }}> (you)</span>}</span>
-            {u.role === 'pending' && (<span style={{ fontSize:11,fontWeight:600,padding:'2px 7px',borderRadius:99,background:'rgba(193,154,107,0.18)',color:'var(--accent)' }}>Needs approval</span>)}
-          </div>
-          <div style={{ display:'flex',alignItems:'center',gap:6,flexShrink:0 }}>
-            <select value={u.role||'pending'} disabled={u.id === currentUserId} title={u.id === currentUserId ? 'You cannot change your own role' : undefined} onChange={e=>changeRole(u.id,e.target.value)} style={{ padding:'6px 10px',border:'1px solid var(--line)',borderRadius:8,background:'var(--bg)',color:'var(--ink)',font:'inherit',fontSize:13 }}>
-              <option value="pending">Pending</option>
-              <option value="staff">Staff</option>
-              <option value="owner">Owner</option>
-            </select>
-            <Btn disabled={u.id === currentUserId} onClick={()=>saveUser(u)} style={{ opacity:u.id === currentUserId ? .5 : 1,padding:'6px 12px',fontSize:12,background:saved===u.id?'#27ae60':undefined,color:saved===u.id?'#fff':undefined }}>{saved===u.id?'Saved':'Save'}</Btn>
-            {u.id !== currentUserId && (<Btn alt onClick={()=>removeUser(u)} title="Remove user" style={{ padding:'6px 9px',fontSize:12,color:'#c0392b' }}>✕</Btn>)}
-          </div>
-        </div>
-      ))}
+      {err && <p className="err" style={{ marginBottom:8 }}>{err}</p>}
+      {pending.length > 0 && <>
+        <div className="sec-title">Awaiting approval ({pending.length})</div>
+        {pending.map(row)}
+      </>}
+      <div className="sec-title">Team ({team.length})</div>
+      {team.length === 0 && <p className="muted" style={{ fontSize:13 }}>No approved users yet.</p>}
+      {team.map(row)}
     </div>
   );
 }
@@ -370,13 +403,13 @@ export default function Settings() {
   }, []);
 
   const tabs = [
-    { key:'payroll', label:'Payroll & Bonus', ownerOnly: true },
-    { key:'users', label:'Users & Permissions', ownerOnly: true },
+    { key:'payroll', label:'Payroll & Bonus', roles: ['owner', 'viewer'] },
+    { key:'users', label:'Users & Permissions', roles: ['owner'] },
     { key:'appearance', label:'Appearance' },
-  ].filter(t => !t.ownerOnly || role === 'owner');
+  ].filter(t => !t.roles || t.roles.includes(role));
 
   // Owners land on the first tab; everyone else only has Appearance.
-  useEffect(() => { if (role === 'owner') setTab('payroll'); }, [role]);
+  useEffect(() => { if (role === 'owner' || role === 'viewer') setTab('payroll'); }, [role]);
 
   if (role === null) return <><h1>Settings</h1><p className="muted" style={{ fontSize:13 }}>Loading…</p></>;
 
@@ -390,7 +423,7 @@ export default function Settings() {
           </button>
         ))}
       </div>
-      {tab==='payroll' && role==='owner' && <BonusTab/>}
+      {tab==='payroll' && (role==='owner' || role==='viewer') && <BonusTab readOnly={role==='viewer'}/>}
       {tab==='users' && role==='owner' && <UsersTab currentUserId={userId}/>}
       {tab==='appearance' && <AppearanceTab userId={userId}/>}
     </>

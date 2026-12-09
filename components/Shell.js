@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { sb } from '../lib/supabase';
+import { sb, setReadOnly } from '../lib/supabase';
 import { onColor } from '../lib/util';
 
 const Svg = ({ d }) => (
@@ -102,6 +102,8 @@ export default function Shell({ children }) {
     setMsg('');
     try { await sb.auth.signOut({ scope:'local' }); } catch {}
     applyTheme('light');
+    setReadOnly(false);
+    document.documentElement.removeAttribute('data-readonly');
     setSession(null);
     setRole(null);
     setEm('');
@@ -123,7 +125,12 @@ export default function Shell({ children }) {
     try {
       if (email) await sb.from('profiles').update({ email }).eq('id', uid);
       const { data: prof } = await sb.from('profiles').select('role').eq('id', uid).maybeSingle();
-      setRole(prof?.role || 'pending');
+      const r = prof?.role || 'pending';
+      // Must be set before the role state, so pages never render a writable UI for a viewer.
+      setReadOnly(r === 'viewer');
+      if (r === 'viewer') document.documentElement.setAttribute('data-readonly', 'true');
+      else document.documentElement.removeAttribute('data-readonly');
+      setRole(r);
       const { data: pref } = await sb.from('user_preferences').select('theme,accent').eq('id', uid).maybeSingle();
       if (pref) {
         applyTheme(pref.theme || 'light');
@@ -134,6 +141,8 @@ export default function Shell({ children }) {
         applyTheme('light');
       }
     } catch {
+      setReadOnly(false);
+      document.documentElement.removeAttribute('data-readonly');
       setRole('pending');
     }
   };
@@ -234,6 +243,11 @@ export default function Shell({ children }) {
         <Sidebar path={path} onNav={() => setDrawerOpen(false)} onSignOut={handleSignOut} email={userEmail}/>
       </aside>
       <div className="main-wrap">
+        {role === 'viewer' && (
+          <div style={{ background:'var(--soft)',borderBottom:'1px solid var(--line)',padding:'6px 16px',fontSize:12,color:'var(--ink)',textAlign:'center' }}>
+            <strong>View-only access.</strong> You can see everything but cannot make changes.
+          </div>
+        )}
         <header className="top">
           <button aria-label="Open menu" onClick={() => setDrawerOpen(true)} style={{ margin:0,padding:6,background:'none',border:'none',color:'var(--ink)',cursor:'pointer' }}>
             <Svg d={MENU_IC}/>

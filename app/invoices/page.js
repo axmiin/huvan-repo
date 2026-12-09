@@ -918,9 +918,9 @@ export default function Invoices() {
                 <ItemRow key={i} item={it} idx={i} onChange={changeItem} onDelete={delItem} />
               ))}
 
-              <Btn alt onClick={addItem} style={{ width: '100%', fontSize: 12, padding: '7px 12px', background: '#faf8f5', borderColor: '#cfc6be', color: '#1c1917' }}>
+              <span className="wr" style={{ display: 'contents' }}><Btn alt onClick={addItem} style={{ width: '100%', fontSize: 12, padding: '7px 12px', background: '#faf8f5', borderColor: '#cfc6be', color: '#1c1917' }}>
                 + Add line item
-              </Btn>
+              </Btn></span>
             </div>
 
             {/* total bar */}
@@ -943,9 +943,9 @@ export default function Invoices() {
             {err && <p className="err" style={{ marginTop: 8 }}>{err}</p>}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
-              <Btn onClick={saveDoc} disabled={saving} style={{ width: '100%' }}>
+              <span className="wr" style={{ display: 'contents' }}><Btn onClick={saveDoc} disabled={saving} style={{ width: '100%' }}>
                 {saving ? 'Saving…' : doc.id ? 'Update' : 'Save'}
-              </Btn>
+              </Btn></span>
               <Btn alt onClick={() => setModal('preview')} style={{ width: '100%' }}>
                 Preview A4
               </Btn>
@@ -958,9 +958,9 @@ export default function Invoices() {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <h2 style={{ margin: 0 }}>Saved documents</h2>
-              <Btn onClick={() => newDoc('invoice')} style={{ padding: '6px 12px', fontSize: 12 }}>
+              <span className="wr" style={{ display: 'contents' }}><Btn onClick={() => newDoc('invoice')} style={{ padding: '6px 12px', fontSize: 12 }}>
                 + New Document
-              </Btn>
+              </Btn></span>
             </div>
 
             <div style={{ display: 'flex', gap: 6 }}>
@@ -1070,7 +1070,7 @@ export default function Invoices() {
                               <EyeIcon />
                             </a>
                             <a
-                              className="inv-icon-btn"
+                              className="inv-icon-btn wr"
                               onClick={(e) => deleteDoc(s.id, e)}
                               title="Delete"
                               style={{ fontSize: 15, lineHeight: 1 }}
