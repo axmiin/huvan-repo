@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { sb } from '../lib/supabase';
 import { f, dmy, today } from '../lib/util';
+import { useRole } from '../lib/role';
 
 const compareLatest = (a, b) => {
   const dateCmp = String(b.entry_date || '').localeCompare(String(a.entry_date || ''));
@@ -59,10 +60,15 @@ export default function EntryPage({
   open,
   onClose,
   renderActions,
-  showBankBalance = false,
+  showBankBalance: showBankBalanceProp = false,
   hideCategory = false,
   hideAccount = false,
 }) {
+  const role = useRole();
+  const isStaff = role === 'staff';
+  // Staff never see account balances, and default to the cash account.
+  const showBankBalance = showBankBalanceProp && !isStaff;
+  const defaultAcct = (list) => (isStaff ? list.find((a) => (a.type || '').toLowerCase() === 'cash')?.id : undefined) ?? list[0]?.id ?? '';
   const [rows, setRows] = useState([]);
   const [accts, setAccts] = useState([]);
   const [salesRows, setSalesRows] = useState([]);
@@ -73,7 +79,7 @@ export default function EntryPage({
   const [localOpen, setLocalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [acctFilter, setAcctFilter] = useState('all');
+  const [acctFilter, setAcctFilter] = useState(isStaff ? 'cash' : 'all');
   const [isMobile, setIsMobile] = useState(false);
   const [form, setForm] = useState({ entry_date: today(), details: '', category: '', amount: '', account_id: '' });
 
@@ -85,7 +91,7 @@ export default function EntryPage({
       details: '',
       category: '',
       amount: '',
-      account_id: defaultAcctId ?? (accts[0]?.id || ''),
+      account_id: defaultAcctId ?? defaultAcct(accts),
     });
   };
 
@@ -128,7 +134,7 @@ export default function EntryPage({
       if (ex && !ex.error) setExpRows(ex.data || []);
       if (tr && !tr.error) setTransferRows(tr.data || []);
     }
-    setForm((p) => ({ ...p, account_id: p.account_id || (a.data?.[0] ? a.data[0].id : '') }));
+    setForm((p) => ({ ...p, account_id: p.account_id || defaultAcct(a.data || []) }));
   };
 
   useEffect(() => { load(); }, [table, showBankBalance]);
