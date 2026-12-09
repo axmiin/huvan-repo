@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { sb } from '../../lib/supabase';
 import { f, onColor } from '../../lib/util';
+import { DEFAULT_PROFILE, loadBusinessProfile } from '../../lib/business';
 
 /* ── shared mini components ── */
 const Inp = ({ style: s, ...p }) => (<input style={{ width:'100%',padding:'8px 10px',border:'1px solid var(--line)',borderRadius:9,background:'var(--bg)',color:'var(--ink)',font:'inherit',fontSize:13,...s }} {...p}/>);
@@ -298,6 +299,99 @@ function UsersTab({ currentUserId }) {
   );
 }
 
+/* ── Tab: Business details ── */
+const BIZ_FIELDS = [
+  { key:'business_name', label:'Business name', hint:'Shown on invoices and payslips.', required:true },
+  { key:'phone', label:'Phone', hint:'Shown in the invoice header. Separate several numbers with " / ".' },
+  { key:'email', label:'Email', type:'email' },
+  { key:'address', label:'Address', multiline:true, hint:'One line per row on the invoice header.' },
+  { key:'signatory', label:'Payslip signatory', hint:'Printed as "Authorised by" on every payslip.', required:true },
+  { key:'account_name', label:'Bank account name', hint:'Printed under "Account Details" on invoices.' },
+  { key:'account_number', label:'Bank account number' },
+];
+
+function BusinessTab({ readOnly = false }) {
+  const [form, setForm] = useState(DEFAULT_PROFILE);
+  const [orig, setOrig] = useState(DEFAULT_PROFILE);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [missingTable, setMissingTable] = useState(false);
+
+  useEffect(() => {
+    loadBusinessProfile().then(({ profile, error }) => {
+      setForm(profile); setOrig(profile);
+      if (error) setMissingTable(true);
+      setLoading(false);
+    });
+  }, []);
+
+  const dirty = BIZ_FIELDS.some(x => (form[x.key] || '') !== (orig[x.key] || ''));
+
+  const save = async () => {
+    for (const x of BIZ_FIELDS) if (x.required && !String(form[x.key] || '').trim()) return setErr(`${x.label} is required.`);
+    setErr(''); setSaving(true);
+    const row = { id:1, updated_at:new Date().toISOString() };
+    for (const x of BIZ_FIELDS) row[x.key] = String(form[x.key] || '').trim() || null;
+    const r = await sb.from('business_profile').upsert(row);
+    setSaving(false);
+    if (r.error) return setErr(r.error.message);
+    setOrig({ ...form }); setMissingTable(false);
+    setSaved(true); setTimeout(() => setSaved(false), 2000);
+  };
+
+  if (loading) return <p className="muted" style={{ fontSize:13 }}>Loading…</p>;
+
+  const biz = form;
+  return (
+    <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(280px,1fr))', gap:14, alignItems:'start' }}>
+      <div className="card">
+        <h2>Business details</h2>
+        <p style={{ fontSize:12,color:'var(--muted)',marginBottom:6 }}>These appear on invoices, quotations and payslips.</p>
+        {missingTable && !readOnly && (
+          <p style={{ fontSize:12,color:'#b9770e',marginBottom:8 }}>
+            The business details table has not been set up yet, so saving will fail. Run <code>docs/business-profile.sql</code> in Supabase first.
+          </p>
+        )}
+        {BIZ_FIELDS.map(x => (
+          <div key={x.key}>
+            <label htmlFor={'biz-' + x.key}>{x.label}{x.required ? ' *' : ''}</label>
+            {x.multiline
+              ? <textarea id={'biz-' + x.key} rows={3} disabled={readOnly} value={form[x.key] || ''} onChange={e => setForm({ ...form, [x.key]: e.target.value })}
+                  style={{ width:'100%',padding:'9px 11px',border:'1px solid var(--line)',borderRadius:10,background:'var(--bg)',color:'var(--ink)',font:'inherit',resize:'vertical' }}/>
+              : <input id={'biz-' + x.key} type={x.type || 'text'} disabled={readOnly} value={form[x.key] || ''} onChange={e => setForm({ ...form, [x.key]: e.target.value })}/>}
+            {x.hint && <div style={{ fontSize:11,color:'var(--muted)',marginTop:3 }}>{x.hint}</div>}
+          </div>
+        ))}
+        {err && <p className="err" style={{ marginTop:10 }}>{err}</p>}
+        <div className="wr" style={{ display:'flex',alignItems:'center',justifyContent:'flex-end',gap:8,marginTop:14 }}>
+          {dirty && <span style={{ fontSize:12,color:'var(--muted)',marginRight:'auto' }}>Unsaved changes</span>}
+          {dirty && <Btn alt disabled={saving} onClick={() => { setForm(orig); setErr(''); }}>Discard</Btn>}
+          <Btn disabled={!dirty || saving} onClick={save} style={{ opacity:dirty?1:.5,background:saved?'#27ae60':undefined,color:saved?'#fff':undefined }}>
+            {saving ? 'Saving…' : saved ? 'Saved!' : 'Save changes'}
+          </Btn>
+        </div>
+      </div>
+      <div className="card">
+        <h2>Preview</h2>
+        <p style={{ fontSize:12,color:'var(--muted)',marginBottom:12 }}>How your details will read on documents.</p>
+        <div style={{ background:'#fff',color:'#1a1410',border:'1px solid var(--line)',borderRadius:10,padding:14,fontSize:12,lineHeight:1.6 }}>
+          <div style={{ fontWeight:700,fontSize:14 }}>{biz.business_name}</div>
+          <div style={{ color:'#7b6558',marginTop:4 }}>
+            {[biz.phone, biz.email, ...String(biz.address || '').split('\n')].filter(Boolean).map((l, i) => <div key={i}>{l}</div>)}
+          </div>
+          <div style={{ borderTop:'1px solid #e8e1da',marginTop:10,paddingTop:8 }}>
+            <div>Account Name: {biz.account_name}</div>
+            <div>Account Number: {biz.account_number}</div>
+          </div>
+          <div style={{ borderTop:'1px solid #e8e1da',marginTop:8,paddingTop:8,color:'#9a8880' }}>Authorised by <strong style={{ color:'#1a1410' }}>{biz.signatory}</strong></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ── Tab 3: Appearance ── */
 function AppearanceTab({ userId }) {
   const [theme, setTheme] = useState('light');
@@ -404,6 +498,7 @@ export default function Settings() {
 
   const tabs = [
     { key:'payroll', label:'Payroll & Bonus', roles: ['owner', 'viewer'] },
+    { key:'business', label:'Business', roles: ['owner', 'viewer'] },
     { key:'users', label:'Users & Permissions', roles: ['owner'] },
     { key:'appearance', label:'Appearance' },
   ].filter(t => !t.roles || t.roles.includes(role));
@@ -424,6 +519,7 @@ export default function Settings() {
         ))}
       </div>
       {tab==='payroll' && (role==='owner' || role==='viewer') && <BonusTab readOnly={role==='viewer'}/>}
+      {tab==='business' && (role==='owner' || role==='viewer') && <BusinessTab readOnly={role==='viewer'}/>}
       {tab==='users' && role==='owner' && <UsersTab currentUserId={userId}/>}
       {tab==='appearance' && <AppearanceTab userId={userId}/>}
     </>

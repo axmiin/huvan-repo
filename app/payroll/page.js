@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { sb } from '../../lib/supabase';
+import { useBusinessProfile } from '../../lib/business';
 import { f, dmy, today } from '../../lib/util';
 
-const OWNER = 'Ali Azeem, Manager';
 
 const LOGO = '/Logo.png';
 const STAMP = '/stamp.png';
@@ -45,6 +45,7 @@ const monthBounds = (ym) => {
 
 function Payslip({ p, staff, accounts, no, onClose }) {
   const [downloading, setDownloading] = useState(false);
+  const biz = useBusinessProfile();
   const st = staff.find((x)=>x.id===p.staff_id)||{};
   const ac = accounts.find((x)=>x.id===p.account_id)||{};
   const monthLabel = (m) => { const [y,mo]=m.split('-'); return new Date(y,mo-1,1).toLocaleString('en-US',{month:'long',year:'numeric'}); };
@@ -147,7 +148,7 @@ function Payslip({ p, staff, accounts, no, onClose }) {
           </div>
           {/* footer */}
           <div style={{ padding:'14px 24px',borderTop:'1px solid #f0ede9',display:'flex',justifyContent:'space-between',alignItems:'center',background:'#fff' }}>
-            <div style={{ fontSize:11,color:'#9a8880',lineHeight:1.6 }}>Authorised by<br/><strong style={{ fontSize:12,color:'#1a1410' }}>{OWNER}</strong></div>
+            <div style={{ fontSize:11,color:'#9a8880',lineHeight:1.6 }}>Authorised by<br/><strong style={{ fontSize:12,color:'#1a1410' }}>{biz.signatory}</strong></div>
             <img src={STAMP} alt="Stamp" style={{ width:52,height:52,objectFit:'contain',opacity:.8 }}/>
           </div>
         </div>

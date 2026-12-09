@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { sb } from '../../lib/supabase';
+import { useBusinessProfile } from '../../lib/business';
 import { f, today } from '../../lib/util';
 import ReceiptScanner from '../../components/ReceiptScanner';
 
@@ -159,6 +160,7 @@ const Modal = ({ title, subtitle, onClose, children, wide }) => (
 
 // ── invoice / quotation sheet (A4 proportions, always white) ──
 function Sheet({ doc, scale = 1 }) {
+  const biz = useBusinessProfile();
   const { no, date, cust, items, type } = doc;
   const isQuote = type === 'quotation';
   const rows = useMemo(() => items.filter((it) => it.d || num(it.r)), [items]);
@@ -188,13 +190,10 @@ function Sheet({ doc, scale = 1 }) {
       <div style={{ position: 'absolute', left: 0, top: 140, width: 470, height: 2, background: '#d8d0cb' }} />    
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 43, background: '#634029' }} />
 
-      <img src={LOGO} alt="Huvan Café" style={{ position: 'absolute', left: 80, top: 20, width: 104, height: 104, objectFit: 'cover' }} />
+      <img src={LOGO} alt={biz.business_name} style={{ position: 'absolute', left: 80, top: 20, width: 104, height: 104, objectFit: 'cover' }} />
 
       <div style={{ position: 'absolute', right: 80, top: 40, color: '#7b6558', fontWeight: 500, fontSize: 13, lineHeight: '20px', textAlign: 'right' }}>
-        +960 9977314 / +960 7718858<br />
-        huvancafe@gmail.com<br />
-        Sh. Funadhoo, Riyal<br />
-        Republic of Maldives
+        {[biz.phone, biz.email, ...String(biz.address).split('\n')].filter(Boolean).map((line, i) => <div key={i}>{line}</div>)}
       </div>
 
       <div style={{ position: 'absolute', right: 80, top: 162, textAlign: 'right', lineHeight: '27px', fontSize: 14 }}>
@@ -299,8 +298,8 @@ function Sheet({ doc, scale = 1 }) {
           <img src={STAMP} alt="Stamp" style={{ position: 'absolute', left: 73, top: -24, width: 81, height: 81, objectFit: 'contain' }} />
         </div>
         <div style={{ fontSize: 14, lineHeight: '27px' }}>Account Details:</div>
-        <div style={{ fontSize: 14, lineHeight: '27px' }}>Account Name: Huvan Café</div>
-        <div style={{ fontSize: 14, lineHeight: '27px' }}>Account Number: 7770000157347</div>
+        <div style={{ fontSize: 14, lineHeight: '27px' }}>Account Name: {biz.account_name}</div>
+        <div style={{ fontSize: 14, lineHeight: '27px' }}>Account Number: {biz.account_number}</div>
         {isQuote && <div style={{ fontSize: 12, color: '#888', marginTop: 12, fontStyle: 'italic' }}>This quotation is valid for 30 days from the date above.</div>}
       </div>
     </div>
