@@ -100,7 +100,7 @@ function StatCard({ icon, iconBg, iconColor, label, value, delta, deltaType }) {
 
 export default function Dashboard() {
   const role = useRole();
-  const isStaff = role === 'staff'; // staff do not see profit or account balances
+  const isStaff = role === 'staff'; // staff do not see account balances
   const [month, setMonth] = useState(today().slice(0, 7));
   const [sales, setSales] = useState([]);
   const [expenses, setExpenses] = useState([]);
@@ -185,7 +185,7 @@ export default function Dashboard() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 10, marginBottom: 16 }}>
           <StatCard icon="M23 6l-9.5 9.5-5-5L1 18 M17 6h6v6" iconBg="#e8f0fd" iconColor="#2a78d6" label="Total revenue" value={'MVR ' + f(curSales)} delta={revDelta.label} deltaType={revDelta.type} />
           <StatCard icon="M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2z M9 7h6 M9 11h6" iconBg="#fdeee8" iconColor="#eb6834" label="Total expenses" value={'MVR ' + f(curExp)} delta={expDelta.label} deltaType={expDelta.type === 'up' ? 'dn' : 'up'} />
-          {!isStaff && <StatCard icon="M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2z M12 6v6l4 2" iconBg="#eaf3de" iconColor="#3b6d11" label="Net profit" value={'MVR ' + f(curProfit)} delta={profDelta.label} deltaType={profDelta.type} />}
+          <StatCard icon="M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2z M12 6v6l4 2" iconBg="#eaf3de" iconColor="#3b6d11" label="Net profit" value={'MVR ' + f(curProfit)} delta={profDelta.label} deltaType={profDelta.type} />
           {!isStaff && <StatCard icon="M3 7h18v12H3z M3 7l2-3h14l2 3 M16 13h2" iconBg="#f0ecfd" iconColor="#6250d6" label="Account balance" value={'MVR ' + f(totalBal)} delta="All accounts" deltaType="nt" />}
         </div>
 
