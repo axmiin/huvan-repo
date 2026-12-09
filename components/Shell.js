@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { sb } from '../lib/supabase';
+import { onColor } from '../lib/util';
 
 const Svg = ({ d }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ width:18,height:18,flex:'none' }}>
@@ -126,7 +127,9 @@ export default function Shell({ children }) {
       const { data: pref } = await sb.from('user_preferences').select('theme,accent').eq('id', uid).maybeSingle();
       if (pref) {
         applyTheme(pref.theme || 'light');
-        document.documentElement.style.setProperty('--accent', pref.accent || '#C19A6B');
+        const accent = pref.accent || '#C19A6B';
+        document.documentElement.style.setProperty('--accent', accent);
+        document.documentElement.style.setProperty('--on', onColor(accent));
       } else {
         applyTheme('light');
       }

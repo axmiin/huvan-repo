@@ -1,9 +1,9 @@
 // Settings
 
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sb } from '../../lib/supabase';
-import { f } from '../../lib/util';
+import { f, onColor } from '../../lib/util';
 
 /* ── shared mini components ── */
 const Inp = ({ style: s, ...p }) => (<input style={{ width:'100%',padding:'8px 10px',border:'1px solid var(--line)',borderRadius:9,background:'var(--bg)',color:'var(--ink)',font:'inherit',fontSize:13,...s }} {...p}/>);
@@ -17,6 +17,43 @@ const ACCENTS = [
   { name:'Plum', value:'#7B5EA7' },
   { name:'Terracotta', value:'#C4714A' },
 ];
+
+/* ── Bonus range validation ── */
+const num = (v) => (v === '' || v === null || v === undefined ? null : Number(v));
+
+// Returns an error string, or '' if the range is valid. `others` are the other saved ranges.
+const validateRange = (range, others) => {
+  const from = num(range.revenue_from), to = num(range.revenue_to), bonus = num(range.bonus_amount);
+  if (from === null || isNaN(from) || bonus === null || isNaN(bonus)) return 'Enter valid numbers for From and Bonus.';
+  if (to !== null && isNaN(to)) return 'To must be a number (or blank for "and above").';
+  if (from < 0) return 'From cannot be negative.';
+  if (bonus < 0) return 'Bonus cannot be negative.';
+  if (to !== null && to < from) return '"To" must be greater than or equal to "From".';
+  const hi = to === null ? Infinity : to;
+  for (const o of others) {
+    const oFrom = num(o.revenue_from), oTo = num(o.revenue_to);
+    const oHi = oTo === null ? Infinity : oTo;
+    if (from <= oHi && oFrom <= hi) {
+      return `Overlaps the existing range ${f(oFrom)} – ${oTo === null ? 'and above' : f(oTo)}.`;
+    }
+  }
+  return '';
+};
+
+// Revenue stretches (between 0 and infinity) that no range covers - those months get no bonus.
+const findGaps = (ranges) => {
+  const sorted = ranges.map(r => ({ from: Number(r.revenue_from), to: num(r.revenue_to) === null ? Infinity : Number(r.revenue_to) }))
+    .sort((a, b) => a.from - b.from);
+  const gaps = [];
+  let cursor = 0;
+  for (const r of sorted) {
+    if (r.from > cursor) gaps.push([cursor, r.from]);
+    if (r.to === Infinity) return gaps;
+    cursor = Math.max(cursor, r.to);
+  }
+  gaps.push([cursor, Infinity]);
+  return gaps;
+};
 
 /* ── Tab 1: Payroll & Bonus ── */
 function BonusTab() {
@@ -34,6 +71,9 @@ function BonusTab() {
   const updateRange = (id, field, value) => setRanges(prev => prev.map(r => r.id === id ? { ...r, [field]: value } : r));
 
   const saveRange = async (range) => {
+    const problem = validateRange(range, ranges.filter(x => x.id !== range.id));
+    if (problem) return setErr(problem);
+    setErr('');
     const r = await sb.from('bonus_ranges').update({ revenue_from: parseFloat(range.revenue_from), revenue_to: range.revenue_to === '' || range.revenue_to === null ? null : parseFloat(range.revenue_to), bonus_amount: parseFloat(range.bonus_amount) }).eq('id', range.id);
     if (r.error) return setErr(r.error.message);
     setSaved(true); setTimeout(() => setSaved(false), 2000); load();
@@ -48,7 +88,8 @@ function BonusTab() {
     const from = parseFloat(form.revenue_from);
     const to = form.revenue_to === '' ? null : parseFloat(form.revenue_to);
     const bonus = parseFloat(form.bonus_amount);
-    if (isNaN(from) || isNaN(bonus)) return setErr('Enter valid numbers for From and Bonus.');
+    const problem = validateRange(form, ranges);
+    if (problem) return setErr(problem);
     const r = await sb.from('bonus_ranges').insert({ revenue_from:from, revenue_to:to, bonus_amount:bonus });
     if (r.error) return setErr(r.error.message);
     setErr(''); setForm({ revenue_from:'', revenue_to:'', bonus_amount:'' }); load();
@@ -66,6 +107,11 @@ function BonusTab() {
         <h2>Bonus ranges</h2>
         <p style={{ fontSize:12,color:'var(--muted)',marginBottom:14 }}>Monthly revenue thresholds that determine staff bonus. Leave "To" blank for "and above".</p>
         {saved && <p style={{ fontSize:12,color:'#27ae60',marginBottom:8 }}>Saved.</p>}
+        {ranges.length > 0 && findGaps(ranges).length > 0 && (
+          <p style={{ fontSize:12,color:'#b9770e',marginBottom:8 }}>
+            No bonus rule covers: {findGaps(ranges).map(([a,b]) => b === Infinity ? `MVR ${f(a)} and above` : `MVR ${f(a)} – ${f(b)}`).join(', ')}. Revenue in those gaps pays no bonus.
+          </p>
+        )}
         {err && <p className="err" style={{ marginBottom:8 }}>{err}</p>}
         <div style={{ display:'grid',gridTemplateColumns:'1fr 1fr 1fr auto',gap:6,marginBottom:6 }}>
           {['From','To','Bonus',''].map(h => <span key={h} style={{ fontSize:11,fontWeight:600,color:'var(--muted)' }}>{h}</span>)}
@@ -110,10 +156,12 @@ function UsersTab({ currentUserId }) {
   const [users, setUsers] = useState([]);
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState('');
+  const [savedRoles, setSavedRoles] = useState({}); // roles as stored in the database, ignoring unsaved dropdown edits
 
   const load = async () => {
     const r = await sb.from('profiles').select('id,email,role').order('email');
     if (r.data) {
+      setSavedRoles(Object.fromEntries(r.data.map(u => [u.id, u.role])));
       const sorted = [...r.data].sort((a, b) => {
         if (a.role === 'pending' && b.role !== 'pending') return -1;
         if (a.role !== 'pending' && b.role === 'pending') return 1;
@@ -126,8 +174,15 @@ function UsersTab({ currentUserId }) {
 
   const changeRole = (id, role) => setUsers(prev => prev.map(u => u.id === id ? { ...u, role } : u));
 
+  // Owners as currently stored in the database (ignores unsaved dropdown edits).
+
   const saveUser = async (user) => {
     setErr('');
+    if (user.id === currentUserId) return setErr('You cannot change your own role.');
+    const remainingOwners = users.filter(u => u.id !== user.id && savedRoles[u.id] === 'owner').length;
+    if (savedRoles[user.id] === 'owner' && user.role !== 'owner' && remainingOwners === 0) {
+      return setErr('You cannot demote the last owner - promote someone else to owner first.');
+    }
     const r = await sb.from('profiles').update({ role: user.role }).eq('id', user.id);
     if (r.error) return setErr(r.error.message);
     setSaved(user.id);
@@ -137,6 +192,9 @@ function UsersTab({ currentUserId }) {
 
   const removeUser = async (user) => {
     if (user.id === currentUserId) return;
+    if (savedRoles[user.id] === 'owner' && users.filter(u => savedRoles[u.id] === 'owner').length <= 1) {
+      return setErr('You cannot remove the last owner.');
+    }
     if (!confirm(`Remove ${user.email || 'this user'}? They will lose access immediately.`)) return;
     setErr('');
     const r = await sb.rpc('delete_user_account', { target_user_id: user.id });
@@ -156,16 +214,16 @@ function UsersTab({ currentUserId }) {
       {users.map(u => (
         <div key={u.id} style={{ display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:10,padding:'10px 0',borderBottom:'1px solid var(--line)' }}>
           <div style={{ display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',minWidth:150,flex:'1 1 180px' }}>
-            <span style={{ fontSize:13,color:'var(--ink)',wordBreak:'break-all' }}>{u.email||'—'}</span>
+            <span style={{ fontSize:13,color:'var(--ink)',wordBreak:'break-all' }}>{u.email||'—'}{u.id === currentUserId && <span style={{ color:'var(--muted)' }}> (you)</span>}</span>
             {u.role === 'pending' && (<span style={{ fontSize:11,fontWeight:600,padding:'2px 7px',borderRadius:99,background:'rgba(193,154,107,0.18)',color:'var(--accent)' }}>Needs approval</span>)}
           </div>
           <div style={{ display:'flex',alignItems:'center',gap:6,flexShrink:0 }}>
-            <select value={u.role||'pending'} onChange={e=>changeRole(u.id,e.target.value)} style={{ padding:'6px 10px',border:'1px solid var(--line)',borderRadius:8,background:'var(--bg)',color:'var(--ink)',font:'inherit',fontSize:13 }}>
+            <select value={u.role||'pending'} disabled={u.id === currentUserId} title={u.id === currentUserId ? 'You cannot change your own role' : undefined} onChange={e=>changeRole(u.id,e.target.value)} style={{ padding:'6px 10px',border:'1px solid var(--line)',borderRadius:8,background:'var(--bg)',color:'var(--ink)',font:'inherit',fontSize:13 }}>
               <option value="pending">Pending</option>
               <option value="staff">Staff</option>
               <option value="owner">Owner</option>
             </select>
-            <Btn onClick={()=>saveUser(u)} style={{ padding:'6px 12px',fontSize:12,background:saved===u.id?'#27ae60':undefined,color:saved===u.id?'#fff':undefined }}>{saved===u.id?'Saved':'Save'}</Btn>
+            <Btn disabled={u.id === currentUserId} onClick={()=>saveUser(u)} style={{ opacity:u.id === currentUserId ? .5 : 1,padding:'6px 12px',fontSize:12,background:saved===u.id?'#27ae60':undefined,color:saved===u.id?'#fff':undefined }}>{saved===u.id?'Saved':'Save'}</Btn>
             {u.id !== currentUserId && (<Btn alt onClick={()=>removeUser(u)} title="Remove user" style={{ padding:'6px 9px',fontSize:12,color:'#c0392b' }}>✕</Btn>)}
           </div>
         </div>
@@ -180,26 +238,40 @@ function AppearanceTab({ userId }) {
   const [accent, setAccent] = useState('#C19A6B');
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
+  const persisted = useRef({ theme:'light', accent:'#C19A6B' }); // what is stored in the database
 
   useEffect(() => {
     if (!userId) return;
-    sb.from('user_preferences').select('theme,accent').eq('id',userId).single().then(({ data }) => {
-      if (data) { setTheme(data.theme||'light'); setAccent(data.accent||'#C19A6B'); }
+    sb.from('user_preferences').select('theme,accent').eq('id',userId).maybeSingle().then(({ data }) => {
+      if (data) {
+        persisted.current = { theme:data.theme||'light', accent:data.accent||'#C19A6B' };
+        setTheme(persisted.current.theme); setAccent(persisted.current.accent);
+      }
       setLoading(false);
     });
   }, [userId]);
+
+  // Leaving the tab without saving: undo the live preview so the app matches what is stored.
+  useEffect(() => () => {
+    const { theme: t, accent: a } = persisted.current;
+    if (t === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+    document.documentElement.style.setProperty('--accent', a);
+    document.documentElement.style.setProperty('--on', onColor(a));
+  }, []);
 
   const apply = (newTheme, newAccent) => {
     const t = newTheme || theme;
     const a = newAccent || accent;
     if (t === 'system') { document.documentElement.removeAttribute('data-theme'); } else { document.documentElement.setAttribute('data-theme', t); }
     document.documentElement.style.setProperty('--accent', a);
-    document.documentElement.style.setProperty('--on', '#fff');
+    document.documentElement.style.setProperty('--on', onColor(a));
   };
 
   const save = async () => {
     apply(theme, accent);
-    await sb.from('user_preferences').upsert({ id:userId, theme, accent, updated_at:new Date().toISOString() });
+    const r = await sb.from('user_preferences').upsert({ id:userId, theme, accent, updated_at:new Date().toISOString() });
+    if (r.error) return alert('Could not save: ' + r.error.message);
+    persisted.current = { theme, accent };
     setSaved(true); setTimeout(() => setSaved(false), 2000);
   };
 
@@ -241,7 +313,8 @@ function AppearanceTab({ userId }) {
         </div>
       </div>
 
-      <div style={{ gridColumn:'1/-1',display:'flex',justifyContent:'flex-end' }}>
+      <div style={{ gridColumn:'1/-1',display:'flex',justifyContent:'flex-end',alignItems:'center',gap:12 }}>
+        {(theme !== persisted.current.theme || accent !== persisted.current.accent) && <span style={{ fontSize:12,color:'var(--muted)' }}>Preview only - click Save to keep it.</span>}
         <Btn onClick={save} style={{ minWidth:120,background:saved?'#27ae60':undefined,color:saved?'#fff':undefined }}>{saved?'Saved!':'Save changes'}</Btn>
       </div>
     </div>
@@ -250,7 +323,7 @@ function AppearanceTab({ userId }) {
 
 /* ── Main settings page ── */
 export default function Settings() {
-  const [tab, setTab] = useState('payroll');
+  const [tab, setTab] = useState('appearance');
   const [userId, setUserId] = useState(null);
   const [role, setRole] = useState(null);
 
@@ -264,10 +337,15 @@ export default function Settings() {
   }, []);
 
   const tabs = [
-    { key:'payroll', label:'Payroll & Bonus' },
+    { key:'payroll', label:'Payroll & Bonus', ownerOnly: true },
     { key:'users', label:'Users & Permissions', ownerOnly: true },
     { key:'appearance', label:'Appearance' },
   ].filter(t => !t.ownerOnly || role === 'owner');
+
+  // Owners land on the first tab; everyone else only has Appearance.
+  useEffect(() => { if (role === 'owner') setTab('payroll'); }, [role]);
+
+  if (role === null) return <><h1>Settings</h1><p className="muted" style={{ fontSize:13 }}>Loading…</p></>;
 
   return (
     <>
@@ -279,7 +357,7 @@ export default function Settings() {
           </button>
         ))}
       </div>
-      {tab==='payroll' && <BonusTab/>}
+      {tab==='payroll' && role==='owner' && <BonusTab/>}
       {tab==='users' && role==='owner' && <UsersTab currentUserId={userId}/>}
       {tab==='appearance' && <AppearanceTab userId={userId}/>}
     </>
