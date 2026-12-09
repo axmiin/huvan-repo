@@ -397,8 +397,8 @@ export default function EntryPage({
       <div className="sum">
         <div>Total<b>{f(total)}</b></div>
         <div>Entries<b>{list.length}</b></div>
-        {showBankBalance
-          ? <div>{balanceLabel}<b>{f(bankBalance)}</b></div>
+        {showBankBalanceProp
+          ? <div>{balanceLabel}<b>{isStaff ? '*****' : f(bankBalance)}</b></div>
           : <div>Biggest category<b>{top}</b></div>}
       </div>
       <div style={{ display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:12 }}>
