@@ -69,7 +69,8 @@ export default function EntryPage({
   // Staff only ever see the cash account(s): entries, form and balance. Both pages show the cash balance to them.
   const showBankBalance = showBankBalanceProp || isStaff;
   const isCash = (a) => (a.type || '').toLowerCase() === 'cash';
-  const defaultAcct = (list) => (list.find(isCash)?.id) ?? list[0]?.id ?? '';
+  // Default account for new entries: cash for staff, bank for everyone else (owners).
+  const defaultAcct = (list) => (list.find((a) => (a.type || '').toLowerCase() === (isStaff ? 'cash' : 'bank'))?.id) ?? list[0]?.id ?? '';
   const [rows, setRows] = useState([]);
   const [accts, setAccts] = useState([]);
   const [salesRows, setSalesRows] = useState([]);

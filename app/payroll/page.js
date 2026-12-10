@@ -169,6 +169,8 @@ export default function Payroll() {
   const [pf, setPf] = useState({ staff_id:'',pay_month:initM(),basic_salary:'',bonus:'0',deduction:'0',account_id:'',note:'' });
   const [bonusRanges, setBonusRanges] = useState([]);
   const [editing, setEditing] = useState(null), [viewSlip, setViewSlip] = useState(null);
+  // Salaries are paid from the bank account by default.
+  const defaultAcct = (list) => (list.find(a => (a.type || '').toLowerCase() === 'bank') || list[0] || {}).id || '';
 
   useEffect(() => {
     sb.auth.getUser().then(async({data})=>{
@@ -208,7 +210,7 @@ export default function Payroll() {
     if(s.data) setStaff(s.data);
     if(br.data) setBonusRanges(br.data);
     if(p.data) setPayments(p.data);
-    if(a.data) { setAccounts(a.data); setPf(x=>({...x,account_id:x.account_id||(a.data[0]?.id||'')})); }
+    if(a.data) { setAccounts(a.data); setPf(x=>({...x,account_id:x.account_id||defaultAcct(a.data)})); }
   };
   const canView = role==='owner' || role==='viewer';
   useEffect(()=>{ if(canView) load(); },[role]);
@@ -272,7 +274,7 @@ export default function Payroll() {
           basic_salary:first?.salary??'',
           bonus:'0',
           deduction:'0',
-          account_id:accounts[0]?.id||'',
+          account_id:defaultAcct(accounts),
           note:''
         });
         setModal('payment');
