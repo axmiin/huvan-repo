@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useMemo, useRef } from 'react';
 import { sb } from '../lib/supabase';
-import { f, dmy, today } from '../lib/util';
+import { f, today } from '../lib/util';
 import { useRole } from '../lib/role';
 
 function DonutChart({ data, colors }) {
@@ -48,11 +48,11 @@ function TrendChart({ labels, values }) {
       const grid = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
       const ctx = canvasRef.current.getContext('2d');
       const grad = ctx.createLinearGradient(0, 0, 0, 240);
-      grad.addColorStop(0, isDark ? 'rgba(61,90,254,0.35)' : 'rgba(61,90,254,0.18)');
-      grad.addColorStop(1, 'rgba(61,90,254,0)');
+      grad.addColorStop(0, isDark ? 'rgba(99,102,241,0.35)' : 'rgba(99,102,241,0.18)');
+      grad.addColorStop(1, 'rgba(99,102,241,0)');
       chartRef.current = new window.Chart(canvasRef.current, {
         type: 'line',
-        data: { labels, datasets: [{ label: 'Revenue', data: values, borderColor: '#3D5AFE', backgroundColor: grad, borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#3D5AFE', pointBorderColor: isDark ? '#1a1a2e' : '#fff', pointBorderWidth: 2, pointHoverRadius: 6, tension: 0.45, fill: true }] },
+        data: { labels, datasets: [{ label: 'Revenue', data: values, borderColor: '#6366f1', backgroundColor: grad, borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#6366f1', pointBorderColor: isDark ? '#1a1a2e' : '#fff', pointBorderWidth: 2, pointHoverRadius: 6, tension: 0.45, fill: true }] },
         options: {
           responsive: true, maintainAspectRatio: false,
           interaction: { mode: 'index', intersect: false },
@@ -78,45 +78,22 @@ function TrendChart({ labels, values }) {
   return <canvas ref={canvasRef} />;
 }
 
-const CAT_COLORS = ['#3D5AFE', '#f59e0b', '#10b981', '#3b82f6', '#f43f5e', '#a78bfa', '#14b8a6', '#fb923c'];
+const CAT_COLORS = ['#6366f1', '#f59e0b', '#10b981', '#3b82f6', '#f43f5e', '#a78bfa', '#14b8a6', '#fb923c'];
 
-function StatCard({ icon, tone, label, value, delta, deltaType }) {
-  const tones = {
-    blue: ['var(--info-bg)', 'var(--info)'],
-    orange: ['var(--warn-bg)', 'var(--warn)'],
-    green: ['var(--ok-bg)', 'var(--ok)'],
-    violet: ['color-mix(in srgb,#7c3aed 14%,transparent)', '#7c3aed'],
-  };
-  const [bg, fg] = tones[tone] || tones.blue;
+function StatCard({ icon, iconBg, iconColor, label, value, delta, deltaType }) {
+  const cls = deltaType === 'up'
+    ? { background: '#eaf3de', color: '#3b6d11' }
+    : deltaType === 'dn'
+    ? { background: '#fcebeb', color: '#a32d2d' }
+    : { background: 'var(--bg)', color: 'var(--muted)' };
   return (
-    <div className="kpi">
-      <div className="kpi-top">
-        <span className="kpi-l">{label}</span>
-        <span className="kpi-i" style={{ background: bg, color: fg }}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d={icon} /></svg>
-        </span>
+    <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 14, padding: 14 }}>
+      <div style={{ width: 32, height: 32, borderRadius: 9, background: iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
+        <svg viewBox="0 0 24 24" fill="none" stroke={iconColor} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ width: 16, height: 16 }}><path d={icon} /></svg>
       </div>
-      <div className="kpi-v">{value}</div>
-      <span className={'kpi-d ' + (deltaType === 'up' || deltaType === 'dn' ? deltaType : '')}>{delta}</span>
-    </div>
-  );
-}
-
-function Activity({ title, rows, sign }) {
-  return (
-    <div className="card">
-      <div className="card-head"><h2>{title}</h2></div>
-      {rows.length === 0
-        ? <p className="muted" style={{ fontSize: 13 }}>Nothing recorded yet.</p>
-        : rows.map((x, i) => (
-          <div key={x.id || i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: i ? '1px solid var(--line)' : 'none' }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.details || x.category || '-'}</div>
-              <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{dmy(x.entry_date)}{x.category ? ' · ' + x.category : ''}</div>
-            </div>
-            <div style={{ fontWeight: 700, fontSize: 13, fontVariantNumeric: 'tabular-nums', color: sign > 0 ? 'var(--ok)' : 'var(--ink)' }}>{sign > 0 ? '+' : '−'} {f(x.amount)}</div>
-          </div>
-        ))}
+      <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 3 }}>{label}</div>
+      <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--ink)', letterSpacing: '-.01em', marginBottom: 6 }}>{value}</div>
+      <span style={{ fontSize: 11, fontWeight: 500, padding: '2px 7px', borderRadius: 20, ...cls }}>{delta}</span>
     </div>
   );
 }
@@ -134,8 +111,8 @@ export default function Dashboard() {
     (async () => {
       setLoading(true);
       const [s, e, a] = await Promise.all([
-        sb.from('sales').select('id,entry_date,amount,category,details,created_at'),
-        sb.from('expenses').select('id,entry_date,amount,category,details,created_at'),
+        sb.from('sales').select('entry_date,amount,category'),
+        sb.from('expenses').select('entry_date,amount,category'),
         isStaff ? Promise.resolve({ data: [] }) : sb.from('accounts').select('opening_balance'),
       ]);
       setSales(s.data || []);
@@ -192,52 +169,48 @@ export default function Dashboard() {
   const expDelta = deltaLabel(curExp, prevExp);
   const profDelta = deltaLabel(curProfit, prevProfit);
 
-  const recent = (arr) => [...arr].sort((a, b) => String(b.entry_date).localeCompare(String(a.entry_date)) || String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 6);
-
   return (
     <>
       <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js" async />
-      <div className="page-head">
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 20 }}>
         <div>
-          <h1>Dashboard</h1>
-          <p>Business overview · {monthLabel(month)}</p>
+          <h1 style={{ marginBottom: 2 }}>Dashboard</h1>
+          <p style={{ fontSize: 13, color: 'var(--muted)' }}>{monthLabel(month)}</p>
         </div>
-        <div className="page-actions">
-          <input type="month" value={month} onChange={e => setMonth(e.target.value)} aria-label="Month" style={{ width: 170 }} />
-        </div>
+        <input type="month" value={month} onChange={e => setMonth(e.target.value)}
+          style={{ padding: '7px 11px', border: '1px solid var(--line)', borderRadius: 10, background: 'var(--bg)', color: 'var(--ink)', font: 'inherit', fontSize: 13, maxWidth: 180 }} />
       </div>
 
-      {loading ? <p className="muted">Loading…</p> : <>
-        <div className="kpis">
-          <StatCard tone="blue" icon="M23 6l-9.5 9.5-5-5L1 18 M17 6h6v6" label="Total revenue" value={<><small>MVR</small>{f(curSales)}</>} delta={revDelta.label} deltaType={revDelta.type} />
-          {!isStaff && <StatCard tone="orange" icon="M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2z M9 7h6 M9 11h6" label="Total expenses" value={<><small>MVR</small>{f(curExp)}</>} delta={expDelta.label} deltaType={expDelta.type === 'up' ? 'dn' : expDelta.type === 'dn' ? 'up' : expDelta.type} />}
-          {!isStaff && <StatCard tone="green" icon="M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2z M12 6v6l4 2" label="Net profit" value={<><small>MVR</small>{f(curProfit)}</>} delta={profDelta.label} deltaType={profDelta.type} />}
-          {!isStaff && <StatCard tone="violet" icon="M3 7h18v12H3z M3 7l2-3h14l2 3 M16 13h2" label="Account balance" value={<><small>MVR</small>{f(totalBal)}</>} delta="All accounts" deltaType="nt" />}
+      {loading ? <p style={{ color: 'var(--muted)' }}>Loading…</p> : <>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 10, marginBottom: 16 }}>
+          <StatCard icon="M23 6l-9.5 9.5-5-5L1 18 M17 6h6v6" iconBg="#e8f0fd" iconColor="#2a78d6" label="Total revenue" value={'MVR ' + f(curSales)} delta={revDelta.label} deltaType={revDelta.type} />
+          {!isStaff && <StatCard icon="M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2z M9 7h6 M9 11h6" iconBg="#fdeee8" iconColor="#eb6834" label="Total expenses" value={'MVR ' + f(curExp)} delta={expDelta.label} deltaType={expDelta.type === 'up' ? 'dn' : 'up'} />}
+          {!isStaff && <StatCard icon="M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2z M12 6v6l4 2" iconBg="#eaf3de" iconColor="#3b6d11" label="Net profit" value={'MVR ' + f(curProfit)} delta={profDelta.label} deltaType={profDelta.type} />}
+          {!isStaff && <StatCard icon="M3 7h18v12H3z M3 7l2-3h14l2 3 M16 13h2" iconBg="#f0ecfd" iconColor="#6250d6" label="Account balance" value={'MVR ' + f(totalBal)} delta="All accounts" deltaType="nt" />}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))', gap: 16, marginBottom: 16 }}>
-          <div className="card">
-            <div className="card-head">
-              <div><h2>Expenses breakdown</h2><div className="card-sub">By category - {monthLabel(month)}</div></div>
-            </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 14 }}>
+          <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 14, padding: 18 }}>
+            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 2 }}>Expenses breakdown</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 14 }}>By category — {monthLabel(month)}</div>
             {expByCategory.length === 0
-              ? <p className="muted" style={{ fontSize: 13 }}>No expenses recorded.</p>
+              ? <p style={{ color: 'var(--muted)', fontSize: 13 }}>No expenses recorded.</p>
               : <>
-                <div style={{ position: 'relative', width: 170, height: 170, margin: '6px auto 20px', touchAction: 'none' }}>
+                <div style={{ position: 'relative', width: 160, height: 160, margin: '8px auto 22px', touchAction: 'none' }}>
                   <DonutChart data={expByCategory} colors={CAT_COLORS} />
                   <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
-                    <span style={{ fontSize: 17, fontWeight: 700, color: 'var(--ink)' }}>MVR {Math.round(curExp / 1000)}k</span>
+                    <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--ink)' }}>MVR {Math.round(curExp / 1000)}k</span>
                     <span style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>Total</span>
                   </div>
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                   {expByCategory.map((d, i) => (
-                    <div key={d.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12.5 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--muted)' }}>
-                        <span style={{ width: 9, height: 9, borderRadius: 3, background: CAT_COLORS[i % CAT_COLORS.length], flexShrink: 0 }} />
+                    <div key={d.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: 'var(--muted)' }}>
+                        <span style={{ width: 8, height: 8, borderRadius: 2, background: CAT_COLORS[i % CAT_COLORS.length], flexShrink: 0 }} />
                         {d.label}
                       </div>
-                      <span style={{ fontWeight: 650, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>
+                      <span style={{ fontWeight: 600, color: 'var(--ink)' }}>
                         {f(d.value)} <span style={{ fontWeight: 400, color: 'var(--muted)' }}>{Math.round(d.value / curExp * 100)}%</span>
                       </span>
                     </div>
@@ -246,22 +219,14 @@ export default function Dashboard() {
               </>}
           </div>
 
-          <div className="card" style={{ overflow: 'hidden' }}>
-            <div className="card-head">
-              <div><h2>Monthly revenue</h2><div className="card-sub">Income over the last 8 months</div></div>
-            </div>
-            <div style={{ position: 'relative', width: '100%', height: 250 }}>
+          <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 14, padding: 18, overflow: 'hidden' }}>
+            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 2 }}>Monthly revenue</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 14 }}>Income over the last 8 months</div>
+            <div style={{ position: 'relative', width: '100%', height: 220 }}>
               <TrendChart labels={trendData.labels} values={trendData.values} />
             </div>
           </div>
         </div>
-
-        {!isStaff && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))', gap: 16 }}>
-            <Activity title="Recent sales" rows={recent(sales)} sign={1} />
-            <Activity title="Recent expenses" rows={recent(expenses)} sign={-1} />
-          </div>
-        )}
       </>}
     </>
   );

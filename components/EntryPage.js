@@ -2,7 +2,6 @@
 
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { Modal } from './ui';
 import { sb } from '../lib/supabase';
 import { f, dmy, today } from '../lib/util';
 import { useRole } from '../lib/role';
@@ -28,10 +27,10 @@ const modalInputStyle = {
   maxWidth: '100%',
   boxSizing: 'border-box',
   padding: '9px 11px',
-  border: '1px solid var(--line-strong)',
+  border: '1px solid #cfc6be',
   borderRadius: 10,
-  background: 'var(--panel)',
-  color: 'var(--ink)',
+  background: '#faf8f5',
+  color: '#1c1917',
   marginBottom: 10,
 };
 
@@ -42,6 +41,16 @@ const PencilIcon = () => (
   </svg>
 );
 
+const Modal = ({ title, onClose, children }) => (
+  <div style={{ position:'fixed',inset:0,background:'rgba(0,0,0,0.45)',zIndex:50,display:'flex',alignItems:'flex-end',justifyContent:'center' }} onClick={(e)=>e.target===e.currentTarget&&onClose()}>
+    <div style={{ background:'#f0ece8',borderRadius:'16px 16px 0 0',padding:20,width:'100%',maxWidth:440,paddingBottom:'calc(20px + env(safe-area-inset-bottom))',maxHeight:'90vh',overflowY:'auto' }}>
+      <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14 }}>
+        <span style={{ fontSize:16,fontWeight:600 }}>{title}</span>
+        <button type="button" onClick={onClose} style={{ margin:0,padding:6,background:'none',border:'none',color:'var(--muted)',cursor:'pointer',fontSize:20,lineHeight:1 }}>✕</button>
+      </div>{children}
+    </div>
+  </div>
+);
 
 export default function EntryPage({
   table,
@@ -305,7 +314,7 @@ export default function EntryPage({
       }
 
       .entry-reg-row:hover {
-        background: var(--hover);
+        background: var(--bg);
       }
 
       .entry-reg-badge {
@@ -361,12 +370,12 @@ export default function EntryPage({
 
         .entry-reg-table th:first-child,
         .entry-reg-table td:first-child {
-          padding-left: 10px;
+          padding-left: 0;
         }
 
         .entry-reg-table th:last-child,
         .entry-reg-table td:last-child {
-          padding-right: 8px;
+          padding-right: 0;
         }
 
         .entry-reg-details {
@@ -381,38 +390,34 @@ export default function EntryPage({
       }
     `}</style>
 
-    <div className="page-head">
-      <div>
-        <h1>{title}</h1>
-        <p>{m ? new Date(m + '-01T00:00:00').toLocaleString('en-US', { month: 'long', year: 'numeric' }) : 'All time'} · {list.length} {list.length === 1 ? 'entry' : 'entries'}</p>
+    <h1>{title}</h1>
+    <div className="card" style={{ marginBottom:16 }}>
+      <h2>{title} overview</h2>
+      <label>Month (clear to show all)</label>
+      <input type="month" value={m} onChange={(e) => setM(e.target.value)} style={{ ...modalInputStyle, marginBottom:12 }} />
+      <div className="sum">
+        <div>Total<b>{f(total)}</b></div>
+        <div>Entries<b>{list.length}</b></div>
+        {showBankBalance
+          ? <div>{balanceLabel}<b>{f(bankBalance)}</b></div>
+          : <div>Biggest category<b>{top}</b></div>}
       </div>
-      <div className="page-actions">
-        <input type="month" value={m} onChange={(e) => setM(e.target.value)} aria-label="Month" title="Clear to show all months" style={{ width:170 }} />
-        <button type="button" className="alt" onClick={csv}>Export CSV</button>
+      {!isStaff && <div style={{ display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:12 }}>
+        <span style={{ fontSize:12,fontWeight:500,color:'var(--muted)' }}>Account:</span>
+        <button type="button" style={filterBtnStyle('all')} onClick={()=>setAcctFilter('all')}>All</button>
+        <button type="button" style={filterBtnStyle('bank')} onClick={()=>setAcctFilter('bank')}>Bank</button>
+        <button type="button" style={filterBtnStyle('cash')} onClick={()=>setAcctFilter('cash')}>Cash</button>
+      </div>}
+      <div style={{ display:'flex',gap:10,flexWrap:'wrap' }}>
         {renderActions && <span className="wr" style={{ display:'contents' }}>{renderActions({ openModal: () => { setErr(''); setEditingId(null); resetForm(); setLocalOpen(true); } })}</span>}
+        <button type="button" className="alt" onClick={csv}>Export CSV</button>
       </div>
+      {!isOpen && err && <p className="err">{err}</p>}
     </div>
-    {!isOpen && err && <p className="err" style={{ marginBottom:12 }}>{err}</p>}
-    <div className="kpis">
-      <div className="kpi"><div className="kpi-top"><span className="kpi-l">Total {isExpenses ? 'expenses' : 'revenue'}</span></div><div className="kpi-v"><small>MVR</small>{f(total)}</div></div>
-      <div className="kpi"><div className="kpi-top"><span className="kpi-l">Entries</span></div><div className="kpi-v">{list.length}</div></div>
-      {showBankBalance
-        ? <div className="kpi"><div className="kpi-top"><span className="kpi-l">{balanceLabel}</span></div><div className="kpi-v"><small>MVR</small>{f(bankBalance)}</div></div>
-        : <div className="kpi"><div className="kpi-top"><span className="kpi-l">Biggest category</span></div><div className="kpi-v" style={{ fontSize:18 }}>{top}</div></div>}
-    </div>
-    {!isStaff && (
-      <div style={{ display:'flex',alignItems:'center',gap:10,marginBottom:14,flexWrap:'wrap' }}>
-        <span style={{ fontSize:12,fontWeight:600,color:'var(--muted)' }}>Account</span>
-        <div className="seg" role="group" aria-label="Account filter">
-          {[['all','All'],['bank','Bank'],['cash','Cash']].map(([v,l]) => (
-            <button key={v} type="button" className={acctFilter===v?'on':''} onClick={()=>setAcctFilter(v)}>{l}</button>
-          ))}
-        </div>
-      </div>
-    )}
     <div className="card">
       <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:10,flexWrap:'wrap' }}>
-        <h2 style={{ margin:0 }}>All {isExpenses ? 'expenses' : 'sales'}</h2>
+        <h2 style={{ margin:0 }}>{title} list</h2>
+        <span style={{ fontSize:11,color:'var(--muted)' }}>{list.length} {list.length === 1 ? 'entry' : 'entries'}</span>
       </div>
       <div className="xt entry-reg-wrap">
         <table className="entry-reg-table">
@@ -471,7 +476,7 @@ export default function EntryPage({
       <select value={form.account_id} onChange={set('account_id')} style={modalInputStyle}>{accts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
       <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Amount</label>
       <input type="number" step="0.01" min="0" value={form.amount} onChange={set('amount')} style={modalInputStyle} />
-      <button type="submit" disabled={saving} style={{ width:'100%',marginTop:8 }}>{saving ? 'Saving…' : editingId !== null ? 'Save' : 'Add'}</button><p className="err">{err}</p>
+      <button type="submit" disabled={saving}>{saving ? 'Saving…' : editingId !== null ? 'Save' : 'Add'}</button><p className="err">{err}</p>
     </form></Modal>}
   </>);
 }

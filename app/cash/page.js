@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { Modal } from '../../components/ui';
 import { sb } from '../../lib/supabase';
 import { f, dmy, today } from '../../lib/util';
 
@@ -88,6 +87,54 @@ const Field = ({ label, children, style: s }) => (
 );
 
 /* ── slide-up modal ─────────────────────────────────────── */
+const Modal = ({ title, onClose, children }) => (
+  <div
+    style={{
+      position: 'fixed',
+      inset: 0,
+      background: 'rgba(0,0,0,0.45)',
+      zIndex: 50,
+      display: 'flex',
+      alignItems: 'flex-end',
+      justifyContent: 'center',
+    }}
+    onClick={(e) => e.target === e.currentTarget && onClose()}
+  >
+    <div
+      style={{
+        background: 'var(--panel)',
+        borderRadius: '16px 16px 0 0',
+        padding: 20,
+        width: '100%',
+        maxWidth: 520,
+        maxHeight: '88vh',
+        overflowY: 'auto',
+        paddingBottom: 'calc(20px + env(safe-area-inset-bottom))',
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+        <span style={{ fontSize: 15, fontWeight: 600 }}>{title}</span>
+        <button
+          type="button"
+          onClick={onClose}
+          style={{
+            margin: 0,
+            padding: '4px 8px',
+            background: 'none',
+            border: 'none',
+            color: 'var(--muted)',
+            cursor: 'pointer',
+            fontSize: 20,
+            lineHeight: 1,
+          }}
+        >
+          ✕
+        </button>
+      </div>
+      {children}
+    </div>
+  </div>
+);
 
 const Grid2 = ({ children, style: s }) => (
   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 10, ...s }}>
