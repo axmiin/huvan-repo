@@ -71,6 +71,7 @@ export default function Shell({ children }) {
   const [isSignUp, setIsSignUp] = useState(false);
   const [em, setEm] = useState('');
   const [pw, setPw] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -170,7 +171,8 @@ export default function Shell({ children }) {
     return (
       <div className="login">
         <div className="card">
-          <form method="post" autoComplete="on" onSubmit={async (e) => {
+          {/* Separate keyed forms for sign-in and sign-up, so iOS/Chrome never mistake the sign-in form for a registration form. */}
+          <form key={isSignUp ? 'signup' : 'signin'} id={isSignUp ? 'signup-form' : 'login-form'} name={isSignUp ? 'signup' : 'login'} method="post" autoComplete="on" onSubmit={async (e) => {
             e.preventDefault();
             setErr('');
             setMsg('');
@@ -193,18 +195,24 @@ export default function Shell({ children }) {
             <p style={{ fontSize:12,color:'var(--muted)',marginTop:4,marginBottom:8 }}>
               {isSignUp ? 'Create a staff account to request access.' : 'Sign in to your account.'}
             </p>
-            <label htmlFor="login-email">Email</label>
-            <input id="login-email" name="username" type="email" inputMode="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={em} onChange={e => setEm(e.target.value)} required/>
-            <label htmlFor="login-password">Password</label>
-            <input id="login-password" name="password" type="password" autoComplete={isSignUp ? 'new-password' : 'current-password'} autoCapitalize="none" autoCorrect="off" value={pw} onChange={e => setPw(e.target.value)} required/>
+            <label htmlFor={isSignUp ? 'signup-email' : 'login-email'}>Email</label>
+            <input id={isSignUp ? 'signup-email' : 'login-email'} name="username" type="email" inputMode="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={em} onChange={e => setEm(e.target.value)} required/>
+            <label htmlFor={isSignUp ? 'signup-password' : 'login-password'}>Password</label>
+            <div style={{ position:'relative' }}>
+              <input id={isSignUp ? 'signup-password' : 'login-password'} name="password" type={showPw ? 'text' : 'password'} autoComplete={isSignUp ? 'new-password' : 'current-password'} autoCapitalize="none" autoCorrect="off" spellCheck={false} value={pw} onChange={e => setPw(e.target.value)} required style={{ paddingRight:64 }}/>
+              <button type="button" tabIndex={-1} aria-label={showPw ? 'Hide password' : 'Show password'} onClick={() => setShowPw(v => !v)}
+                style={{ position:'absolute',right:6,top:'50%',transform:'translateY(-50%)',margin:0,padding:'4px 8px',background:'transparent',color:'var(--muted)',border:'none',fontSize:12,fontWeight:600,cursor:'pointer' }}>
+                {showPw ? 'Hide' : 'Show'}
+              </button>
+            </div>
             <button type="submit" disabled={submitting} style={{ width:'100%' }}>
               {submitting ? (isSignUp ? 'Creating account…' : 'Signing in…') : (isSignUp ? 'Create account' : 'Sign in')}
             </button>
             {msg && <p style={{ fontSize:12,color:'#27ae60',marginTop:8 }}>{msg}</p>}
             <p className="err">{err}</p>
           </form>
-          <button type="button" onClick={() => { setIsSignUp(v => !v); setErr(''); setMsg(''); }} style={{ width:'100%',marginTop:6,background:'transparent',color:'var(--muted)',border:'none',fontSize:12,cursor:'pointer' }}>
-            {isSignUp ? 'Already have an account? Sign in' : 'New staff? Create an account'}
+          <button type="button" onClick={() => { setIsSignUp(v => !v); setErr(''); setMsg(''); setShowPw(false); }} style={{ width:'100%',marginTop:6,background:'transparent',color:'var(--muted)',border:'none',fontSize:12,cursor:'pointer' }}>
+            {isSignUp ? 'Already have an account? Sign in' : 'New staff? Request access'}
           </button>
         </div>
       </div>
