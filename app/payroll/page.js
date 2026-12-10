@@ -148,7 +148,7 @@ function Payslip({ p, staff, accounts, no, onClose }) {
           </div>
           {/* footer */}
           <div style={{ padding:'14px 24px',borderTop:'1px solid #f0ede9',display:'flex',justifyContent:'space-between',alignItems:'center',background:'#fff' }}>
-            <div style={{ fontSize:11,color:'#9a8880',lineHeight:1.6 }}>Authorised by<br/><strong style={{ fontSize:12,color:'#1a1410' }}>{biz.signatory}</strong></div>
+            <div style={{ fontSize:11,color:'#9a8880',lineHeight:1.6 }}>Authorised by<br/><strong style={{ fontSize:12,color:'#1a1410' }}>{biz.signatory}</strong>{biz.signatory_position && <><br/>{biz.signatory_position}</>}</div>
             <img src={STAMP} alt="Stamp" style={{ width:52,height:52,objectFit:'contain',opacity:.8 }}/>
           </div>
         </div>

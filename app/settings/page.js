@@ -305,7 +305,8 @@ const BIZ_FIELDS = [
   { key:'phone', label:'Phone', hint:'Shown in the invoice header. Separate several numbers with " / ".' },
   { key:'email', label:'Email', type:'email' },
   { key:'address', label:'Address', multiline:true, hint:'One line per row on the invoice header.' },
-  { key:'signatory', label:'Payslip signatory', hint:'Printed as "Authorised by" on every payslip.', required:true },
+  { key:'signatory', label:'Payslip signatory name', hint:'Printed as "Authorised by" on every payslip.', required:true },
+  { key:'signatory_position', label:'Signatory position', hint:'Printed under the name, e.g. Manager.' },
   { key:'account_name', label:'Bank account name', hint:'Printed under "Account Details" on invoices.' },
   { key:'account_number', label:'Bank account number' },
 ];
@@ -351,7 +352,7 @@ function BusinessTab({ readOnly = false }) {
         <p style={{ fontSize:12,color:'var(--muted)',marginBottom:6 }}>These appear on invoices, quotations and payslips.</p>
         {missingTable && !readOnly && (
           <p style={{ fontSize:12,color:'#b9770e',marginBottom:8 }}>
-            The business details table has not been set up yet, so saving will fail. Run <code>docs/business-profile.sql</code> in Supabase first.
+            The business details table has not been set up yet, so saving will fail. Run <code>docs/business-profile.sql</code> in Supabase first (it also adds the signatory position column).
           </p>
         )}
         {BIZ_FIELDS.map(x => (
@@ -385,7 +386,7 @@ function BusinessTab({ readOnly = false }) {
             <div>Account Name: {biz.account_name}</div>
             <div>Account Number: {biz.account_number}</div>
           </div>
-          <div style={{ borderTop:'1px solid #e8e1da',marginTop:8,paddingTop:8,color:'#9a8880' }}>Authorised by <strong style={{ color:'#1a1410' }}>{biz.signatory}</strong></div>
+          <div style={{ borderTop:'1px solid #e8e1da',marginTop:8,paddingTop:8,color:'#9a8880' }}>Authorised by<br/><strong style={{ color:'#1a1410' }}>{biz.signatory}</strong>{biz.signatory_position && <><br/>{biz.signatory_position}</>}</div>
         </div>
       </div>
     </div>
