@@ -1,10 +1,11 @@
 //Entry Page
 
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { sb } from '../lib/supabase';
 import { f, dmy, today } from '../lib/util';
 import { useRole } from '../lib/role';
+import { parseCsv, parseDate, parseAmount } from '../lib/csv';
 
 const compareLatest = (a, b) => {
   const dateCmp = String(b.entry_date || '').localeCompare(String(a.entry_date || ''));
@@ -41,9 +42,61 @@ const PencilIcon = () => (
   </svg>
 );
 
-const Modal = ({ title, onClose, children }) => (
+// Text input with a suggestion list: recent values when empty, matches (starts-with first) as you type.
+function Typeahead({ value, onChange, onPick, options, style, placeholder, caption }) {
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(-1);
+  const q = String(value || '').trim().toLowerCase();
+  const list = useMemo(() => {
+    const low = (o) => o.toLowerCase();
+    const matches = q
+      ? [...options.filter((o) => low(o).startsWith(q)), ...options.filter((o) => !low(o).startsWith(q) && low(o).includes(q))]
+      : options;
+    return matches.filter((o) => low(o) !== q).slice(0, 6);
+  }, [options, q]);
+  const show = open && list.length > 0;
+  const pick = (o) => { onChange(o); onPick && onPick(o); setOpen(false); setHi(-1); };
+  const onKey = (e) => {
+    if (!show) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => (h + 1) % list.length); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => (h <= 0 ? list.length - 1 : h - 1)); }
+    else if (e.key === 'Enter' && hi >= 0) { e.preventDefault(); pick(list[hi]); }
+    else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); }
+  };
+  return (
+    <div style={{ position:'relative' }}>
+      <input
+        value={value}
+        placeholder={placeholder}
+        autoComplete="off" autoCorrect="off" autoCapitalize="sentences" spellCheck={false}
+        onChange={(e) => { onChange(e.target.value); setOpen(true); setHi(-1); }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={onKey}
+        style={style}
+      />
+      {show && (
+        <div role="listbox" style={{ position:'absolute',left:0,right:0,top:'calc(100% - 8px)',zIndex:20,background:'var(--panel)',border:'1px solid var(--line)',borderRadius:10,boxShadow:'0 8px 24px rgba(0,0,0,.18)',overflow:'hidden' }}>
+          <div style={{ padding:'6px 12px 2px',fontSize:10,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:'var(--muted)' }}>{q ? 'Matches' : caption}</div>
+          {list.map((o, i) => (
+            <div key={o} role="option" aria-selected={i === hi}
+              onMouseDown={(e) => { e.preventDefault(); pick(o); }}
+              onMouseEnter={() => setHi(i)}
+              style={{ padding:'9px 12px',fontSize:14,cursor:'pointer',background:i === hi ? 'var(--bg)' : 'transparent',color:'var(--ink)',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis' }}>
+              {q && o.toLowerCase().startsWith(q)
+                ? <><strong>{o.slice(0, q.length)}</strong>{o.slice(q.length)}</>
+                : o}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const Modal = ({ title, onClose, children, wide }) => (
   <div style={{ position:'fixed',inset:0,background:'rgba(0,0,0,0.45)',zIndex:50,display:'flex',alignItems:'flex-end',justifyContent:'center' }} onClick={(e)=>e.target===e.currentTarget&&onClose()}>
-    <div style={{ background:'#f0ece8',borderRadius:'16px 16px 0 0',padding:20,width:'100%',maxWidth:440,paddingBottom:'calc(20px + env(safe-area-inset-bottom))',maxHeight:'90vh',overflowY:'auto' }}>
+    <div style={{ background:'#f0ece8',borderRadius:'16px 16px 0 0',padding:20,width:'100%',maxWidth:wide?720:440,paddingBottom:'calc(20px + env(safe-area-inset-bottom))',maxHeight:'90vh',overflowY:'auto' }}>
       <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14 }}>
         <span style={{ fontSize:16,fontWeight:600 }}>{title}</span>
         <button type="button" onClick={onClose} style={{ margin:0,padding:6,background:'none',border:'none',color:'var(--muted)',cursor:'pointer',fontSize:20,lineHeight:1 }}>✕</button>
@@ -81,6 +134,7 @@ export default function EntryPage({
   const [localOpen, setLocalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
   const [acctFilter, setAcctFilter] = useState(isStaff ? 'cash' : 'all');
   const [isMobile, setIsMobile] = useState(false);
   const [form, setForm] = useState({ entry_date: today(), details: '', category: '', amount: '', account_id: '' });
@@ -202,6 +256,14 @@ export default function EntryPage({
   };
 
   const cats = useMemo(() => [...new Set([...base, ...rows.map((x) => x.category).filter(Boolean)])], [rows, base]);
+  // Suggestions, newest first (rows are already sorted latest-first).
+  const catOptions = useMemo(() => [...new Set([...rows.map((x) => x.category).filter(Boolean), ...base])], [rows, base]);
+  const detailOptions = useMemo(() => [...new Set(rows.map((x) => (x.details || '').trim()).filter(Boolean))], [rows]);
+  const detailMeta = useMemo(() => {
+    const m = {};
+    rows.forEach((x) => { const k = (x.details || '').trim(); if (k && !m[k]) m[k] = { category: x.category || '', account_id: x.account_id }; });
+    return m;
+  }, [rows]);
 
   const filteredAcctIds = useMemo(() => {
     if (acctFilter === 'all') return null;
@@ -257,6 +319,62 @@ export default function EntryPage({
     const t = [['Date', 'Details', 'Amount', 'Category', 'Account'], ...list.map((x) => [dmy(x.entry_date), x.details, x.a.toFixed(2), x.category || '', an(x.account_id)])].map((r) => r.map(q).join(',')).join('\n');
     const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob(['\ufeff' + t], { type: 'text/csv' }));
     l.download = 'huvan-' + table + '.csv'; l.click();
+  };
+
+  // ── Import CSV ──
+  const fileRef = useRef(null);
+  const [imp, setImp] = useState(null); // { rows, acct, busy, err }
+
+  const buildImportRows = (matrix, defaultAcct) => {
+    if (!matrix.length) return [];
+    const head = matrix[0].map((h) => h.trim().toLowerCase());
+    const hasHeader = head.includes('date') && (head.includes('amount') || head.includes('details'));
+    const idx = (names, fallback) => { const i = head.findIndex((h) => names.includes(h)); return hasHeader ? i : fallback; };
+    const col = { date: idx(['date'], 0), details: idx(['details', 'description', 'detail'], 1), amount: idx(['amount'], 2), category: idx(['category'], 3), account: idx(['account'], 4) };
+    const existing = new Set(rows.map((x) => `${x.entry_date}|${String(x.details || '').trim().toLowerCase()}|${(+x.amount).toFixed(2)}`));
+    return matrix.slice(hasHeader ? 1 : 0).map((r, i) => {
+      const get = (k) => (col[k] >= 0 && r[col[k]] != null ? String(r[col[k]]).trim() : '');
+      const date = parseDate(get('date'));
+      const amount = parseAmount(get('amount'));
+      const details = get('details');
+      const acctName = get('account');
+      const match = acctName ? accts.find((a) => a.name.trim().toLowerCase() === acctName.toLowerCase()) : null;
+      const errors = [];
+      if (!date) errors.push('Invalid date');
+      if (!details) errors.push('Missing details');
+      if (!(amount > 0)) errors.push('Amount must be above 0');
+      const note = acctName && !match ? `Account "${acctName}" not found - uses selected account` : '';
+      const dup = !errors.length && existing.has(`${date}|${details.toLowerCase()}|${amount.toFixed(2)}`);
+      return { line: i + 1 + (hasHeader ? 1 : 0), date, details, amount, category: get('category'), accountId: match ? match.id : '', note, errors, dup, include: !errors.length && !dup };
+    });
+  };
+
+  const onPickFile = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setErr('');
+    const matrix = parseCsv(await file.text());
+    const built = buildImportRows(matrix, defaultAcct(accts));
+    if (!built.length) return setErr('That file has no rows to import.');
+    setImp({ rows: built, acct: defaultAcct(accts), busy: false, err: '' });
+  };
+
+  const doImport = async () => {
+    const chosen = imp.rows.filter((r) => r.include && !r.errors.length);
+    if (!chosen.length) return;
+    if (!imp.acct) return setImp((p) => ({ ...p, err: 'Choose an account.' }));
+    setImp((p) => ({ ...p, busy: true, err: '' }));
+    const payload = chosen.map((r) => ({ entry_date: r.date, details: r.details, category: r.category || null, amount: r.amount, account_id: r.accountId || imp.acct }));
+    for (let i = 0; i < payload.length; i += 100) {
+      const res = await sb.from(table).insert(payload.slice(i, i + 100));
+      if (res.error) return setImp((p) => ({ ...p, busy: false, err: `Imported ${i} of ${payload.length} before an error: ${res.error.message}` }));
+    }
+    setImp(null);
+    setErr('');
+    setNotice(`Imported ${payload.length} ${payload.length === 1 ? 'entry' : 'entries'}.`);
+    setTimeout(() => setNotice(''), 4000);
+    load();
   };
 
   const filterBtnStyle = (val) => ({
@@ -412,8 +530,13 @@ export default function EntryPage({
       <div style={{ display:'flex',gap:10,flexWrap:'wrap' }}>
         {renderActions && <span className="wr" style={{ display:'contents' }}>{renderActions({ openModal: () => { setErr(''); setEditingId(null); resetForm(); setLocalOpen(true); } })}</span>}
         <button type="button" className="alt" onClick={csv}>Export CSV</button>
+        <span className="wr" style={{ display:'contents' }}>
+          <button type="button" className="alt" onClick={() => fileRef.current && fileRef.current.click()}>Import CSV</button>
+          <input ref={fileRef} type="file" accept=".csv,text/csv,text/plain" onChange={onPickFile} style={{ display:'none' }} />
+        </span>
       </div>
       {!isOpen && err && <p className="err">{err}</p>}
+      {notice && <p style={{ fontSize:12,color:'#27ae60',marginTop:8 }}>{notice}</p>}
     </div>
     <div className="card">
       <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:10,flexWrap:'wrap' }}>
@@ -465,16 +588,75 @@ export default function EntryPage({
         </table>
       </div>
     </div>
+    {imp && (() => {
+      const total = imp.rows.length;
+      const bad = imp.rows.filter((r) => r.errors.length).length;
+      const dups = imp.rows.filter((r) => r.dup).length;
+      const picked = imp.rows.filter((r) => r.include && !r.errors.length);
+      const sum = picked.reduce((t, r) => t + r.amount, 0);
+      const toggle = (i) => setImp((p) => ({ ...p, rows: p.rows.map((r, j) => (j === i ? { ...r, include: !r.include } : r)) }));
+      return (
+        <Modal wide title={'Import ' + noun + 's from CSV'} onClose={() => !imp.busy && setImp(null)}>
+          <p style={{ fontSize:12,color:'var(--muted)',marginBottom:10 }}>
+            {total} rows found · {picked.length} ready{dups ? ` · ${dups} possible duplicate${dups > 1 ? 's' : ''} (unticked)` : ''}{bad ? ` · ${bad} with errors (skipped)` : ''}
+          </p>
+          <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Account for rows that don't name one</label>
+          <select value={imp.acct} onChange={(e) => setImp((p) => ({ ...p, acct: e.target.value }))} style={modalInputStyle}>
+            {accts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+          <div style={{ maxHeight:'38vh',overflow:'auto',border:'1px solid var(--line)',borderRadius:10,background:'var(--panel)' }}>
+            <table style={{ width:'100%',fontSize:12,borderCollapse:'collapse' }}>
+              <thead><tr>
+                <th style={{ width:28 }}></th><th style={{ textAlign:'left',padding:'6px 4px' }}>Date</th><th style={{ textAlign:'left' }}>Details</th><th style={{ textAlign:'right' }}>Amount</th><th style={{ textAlign:'left',paddingLeft:8 }}>Status</th>
+              </tr></thead>
+              <tbody>
+                {imp.rows.map((r, i) => (
+                  <tr key={i} style={{ opacity:r.errors.length ? .6 : 1 }}>
+                    <td style={{ padding:'6px 4px 6px 8px' }}><input type="checkbox" checked={r.include && !r.errors.length} disabled={!!r.errors.length} onChange={() => toggle(i)} style={{ width:16,height:16,padding:0,margin:0,appearance:'checkbox',WebkitAppearance:'checkbox',accentColor:'var(--accent)' }} /></td>
+                    <td style={{ whiteSpace:'nowrap',padding:'6px 4px' }}>{r.date ? fmtShortDate(r.date) : '—'}</td>
+                    <td style={{ maxWidth:220,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap' }} title={r.details}>{r.details || '—'}</td>
+                    <td style={{ textAlign:'right',whiteSpace:'nowrap',fontWeight:600 }}>{r.amount > 0 ? f(r.amount) : '—'}</td>
+                    <td style={{ paddingLeft:8,whiteSpace:'nowrap',fontSize:11,color:r.errors.length ? '#c0392b' : r.dup || r.note ? '#b9770e' : '#27ae60' }}>
+                      {r.errors.length ? r.errors.join(', ') : r.dup ? 'Possible duplicate' : r.note ? 'Check account' : 'Ready'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {imp.rows.some((r) => r.note) && <p style={{ fontSize:11,color:'#b9770e',marginTop:6 }}>Some rows name an account that does not exist here, so they will use the account selected above.</p>}
+          {imp.err && <p className="err">{imp.err}</p>}
+          <div style={{ display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginTop:14 }}>
+            <button type="button" className="alt" style={{ margin:0 }} disabled={imp.busy} onClick={() => setImp(null)}>Cancel</button>
+            <button type="button" style={{ margin:0 }} disabled={imp.busy || !picked.length} onClick={doImport}>
+              {imp.busy ? 'Importing…' : `Import ${picked.length} (${f(sum)})`}
+            </button>
+          </div>
+        </Modal>
+      );
+    })()}
     {isOpen && <Modal title={(editingId !== null ? 'Edit ' : 'Add ') + noun} onClose={close}><form onSubmit={saveEntry}>
-      <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Date</label>
-      <input type="date" value={form.entry_date} onChange={set('entry_date')} style={modalInputStyle} />
+      <div style={{ display:'grid',gridTemplateColumns:'1fr 1fr',gap:10 }}>
+        <div>
+          <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Date</label>
+          <input type="date" value={form.entry_date} onChange={set('entry_date')} style={modalInputStyle} />
+        </div>
+        <div>
+          <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Account</label>
+          <select value={form.account_id} onChange={set('account_id')} style={modalInputStyle}>{accts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+        </div>
+      </div>
       <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Details</label>
-      <input value={form.details} onChange={set('details')} style={modalInputStyle} />
+      <Typeahead
+        value={form.details}
+        onChange={(v) => setForm((p) => ({ ...p, details: v }))}
+        onPick={(o) => setForm((p) => ({ ...p, details: o, category: p.category || detailMeta[o]?.category || '' }))}
+        options={detailOptions} caption="Recent entries" style={modalInputStyle} />
       <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Category</label>
-      <input list={table + '-cats'} value={form.category} onChange={set('category')} style={modalInputStyle} />
-      <datalist id={table + '-cats'}>{cats.map((c) => <option key={c} value={c} />)}</datalist>
-      <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Account</label>
-      <select value={form.account_id} onChange={set('account_id')} style={modalInputStyle}>{accts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+      <Typeahead
+        value={form.category}
+        onChange={(v) => setForm((p) => ({ ...p, category: v }))}
+        options={catOptions} caption="Recent categories" style={modalInputStyle} />
       <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Amount</label>
       <input type="number" step="0.01" min="0" value={form.amount} onChange={set('amount')} style={modalInputStyle} />
       <button type="submit" disabled={saving}>{saving ? 'Saving…' : editingId !== null ? 'Save' : 'Add'}</button><p className="err">{err}</p>
