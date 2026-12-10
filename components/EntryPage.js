@@ -41,6 +41,58 @@ const PencilIcon = () => (
   </svg>
 );
 
+// Text input with a suggestion list: recent values when empty, matches (starts-with first) as you type.
+function Typeahead({ value, onChange, onPick, options, style, placeholder, caption }) {
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(-1);
+  const q = String(value || '').trim().toLowerCase();
+  const list = useMemo(() => {
+    const low = (o) => o.toLowerCase();
+    const matches = q
+      ? [...options.filter((o) => low(o).startsWith(q)), ...options.filter((o) => !low(o).startsWith(q) && low(o).includes(q))]
+      : options;
+    return matches.filter((o) => low(o) !== q).slice(0, 6);
+  }, [options, q]);
+  const show = open && list.length > 0;
+  const pick = (o) => { onChange(o); onPick && onPick(o); setOpen(false); setHi(-1); };
+  const onKey = (e) => {
+    if (!show) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => (h + 1) % list.length); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => (h <= 0 ? list.length - 1 : h - 1)); }
+    else if (e.key === 'Enter' && hi >= 0) { e.preventDefault(); pick(list[hi]); }
+    else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); }
+  };
+  return (
+    <div style={{ position:'relative' }}>
+      <input
+        value={value}
+        placeholder={placeholder}
+        autoComplete="off" autoCorrect="off" autoCapitalize="sentences" spellCheck={false}
+        onChange={(e) => { onChange(e.target.value); setOpen(true); setHi(-1); }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={onKey}
+        style={style}
+      />
+      {show && (
+        <div role="listbox" style={{ position:'absolute',left:0,right:0,top:'calc(100% - 8px)',zIndex:20,background:'var(--panel)',border:'1px solid var(--line)',borderRadius:10,boxShadow:'0 8px 24px rgba(0,0,0,.18)',overflow:'hidden' }}>
+          <div style={{ padding:'6px 12px 2px',fontSize:10,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:'var(--muted)' }}>{q ? 'Matches' : caption}</div>
+          {list.map((o, i) => (
+            <div key={o} role="option" aria-selected={i === hi}
+              onMouseDown={(e) => { e.preventDefault(); pick(o); }}
+              onMouseEnter={() => setHi(i)}
+              style={{ padding:'9px 12px',fontSize:14,cursor:'pointer',background:i === hi ? 'var(--bg)' : 'transparent',color:'var(--ink)',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis' }}>
+              {q && o.toLowerCase().startsWith(q)
+                ? <><strong>{o.slice(0, q.length)}</strong>{o.slice(q.length)}</>
+                : o}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const Modal = ({ title, onClose, children }) => (
   <div style={{ position:'fixed',inset:0,background:'rgba(0,0,0,0.45)',zIndex:50,display:'flex',alignItems:'flex-end',justifyContent:'center' }} onClick={(e)=>e.target===e.currentTarget&&onClose()}>
     <div style={{ background:'#f0ece8',borderRadius:'16px 16px 0 0',padding:20,width:'100%',maxWidth:440,paddingBottom:'calc(20px + env(safe-area-inset-bottom))',maxHeight:'90vh',overflowY:'auto' }}>
@@ -202,6 +254,14 @@ export default function EntryPage({
   };
 
   const cats = useMemo(() => [...new Set([...base, ...rows.map((x) => x.category).filter(Boolean)])], [rows, base]);
+  // Suggestions, newest first (rows are already sorted latest-first).
+  const catOptions = useMemo(() => [...new Set([...rows.map((x) => x.category).filter(Boolean), ...base])], [rows, base]);
+  const detailOptions = useMemo(() => [...new Set(rows.map((x) => (x.details || '').trim()).filter(Boolean))], [rows]);
+  const detailMeta = useMemo(() => {
+    const m = {};
+    rows.forEach((x) => { const k = (x.details || '').trim(); if (k && !m[k]) m[k] = { category: x.category || '', account_id: x.account_id }; });
+    return m;
+  }, [rows]);
 
   const filteredAcctIds = useMemo(() => {
     if (acctFilter === 'all') return null;
@@ -466,15 +526,27 @@ export default function EntryPage({
       </div>
     </div>
     {isOpen && <Modal title={(editingId !== null ? 'Edit ' : 'Add ') + noun} onClose={close}><form onSubmit={saveEntry}>
-      <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Date</label>
-      <input type="date" value={form.entry_date} onChange={set('entry_date')} style={modalInputStyle} />
+      <div style={{ display:'grid',gridTemplateColumns:'1fr 1fr',gap:10 }}>
+        <div>
+          <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Date</label>
+          <input type="date" value={form.entry_date} onChange={set('entry_date')} style={modalInputStyle} />
+        </div>
+        <div>
+          <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Account</label>
+          <select value={form.account_id} onChange={set('account_id')} style={modalInputStyle}>{accts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+        </div>
+      </div>
       <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Details</label>
-      <input value={form.details} onChange={set('details')} style={modalInputStyle} />
+      <Typeahead
+        value={form.details}
+        onChange={(v) => setForm((p) => ({ ...p, details: v }))}
+        onPick={(o) => setForm((p) => ({ ...p, details: o, category: p.category || detailMeta[o]?.category || '' }))}
+        options={detailOptions} caption="Recent entries" style={modalInputStyle} />
       <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Category</label>
-      <input list={table + '-cats'} value={form.category} onChange={set('category')} style={modalInputStyle} />
-      <datalist id={table + '-cats'}>{cats.map((c) => <option key={c} value={c} />)}</datalist>
-      <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Account</label>
-      <select value={form.account_id} onChange={set('account_id')} style={modalInputStyle}>{accts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+      <Typeahead
+        value={form.category}
+        onChange={(v) => setForm((p) => ({ ...p, category: v }))}
+        options={catOptions} caption="Recent categories" style={modalInputStyle} />
       <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Amount</label>
       <input type="number" step="0.01" min="0" value={form.amount} onChange={set('amount')} style={modalInputStyle} />
       <button type="submit" disabled={saving}>{saving ? 'Saving…' : editingId !== null ? 'Save' : 'Add'}</button><p className="err">{err}</p>
