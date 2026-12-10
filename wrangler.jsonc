@@ -1,6 +1,7 @@
 {
   "name": "huvan-management",
   "compatibility_date": "2025-09-09",
+  "previews": {},
   "assets": {
     "directory": "./out",
     "not_found_handling": "404-page"

@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { sb } from '../lib/supabase';
 import { f, dmy, today } from '../lib/util';
+import { useRole } from '../lib/role';
 
 const compareLatest = (a, b) => {
   const dateCmp = String(b.entry_date || '').localeCompare(String(a.entry_date || ''));
@@ -59,10 +60,16 @@ export default function EntryPage({
   open,
   onClose,
   renderActions,
-  showBankBalance = false,
+  showBankBalance: showBankBalanceProp = false,
   hideCategory = false,
   hideAccount = false,
 }) {
+  const role = useRole();
+  const isStaff = role === 'staff';
+  // Staff only ever see the cash account(s): entries, form and balance. Both pages show the cash balance to them.
+  const showBankBalance = showBankBalanceProp || isStaff;
+  const isCash = (a) => (a.type || '').toLowerCase() === 'cash';
+  const defaultAcct = (list) => (list.find(isCash)?.id) ?? list[0]?.id ?? '';
   const [rows, setRows] = useState([]);
   const [accts, setAccts] = useState([]);
   const [salesRows, setSalesRows] = useState([]);
@@ -73,7 +80,7 @@ export default function EntryPage({
   const [localOpen, setLocalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [acctFilter, setAcctFilter] = useState('all');
+  const [acctFilter, setAcctFilter] = useState(isStaff ? 'cash' : 'all');
   const [isMobile, setIsMobile] = useState(false);
   const [form, setForm] = useState({ entry_date: today(), details: '', category: '', amount: '', account_id: '' });
 
@@ -85,7 +92,7 @@ export default function EntryPage({
       details: '',
       category: '',
       amount: '',
-      account_id: defaultAcctId ?? (accts[0]?.id || ''),
+      account_id: defaultAcctId ?? defaultAcct(accts),
     });
   };
 
@@ -121,14 +128,14 @@ export default function EntryPage({
     const [a, r, s, ex, tr] = await Promise.all(queries);
     if (a.error || r.error) return setErr((a.error || r.error).message);
 
-    setAccts(a.data || []);
+    setAccts(isStaff ? (a.data || []).filter(isCash) : (a.data || []));
     setRows([...(r.data || [])].sort(compareLatest));
     if (showBankBalance) {
       if (s && !s.error) setSalesRows(s.data || []);
       if (ex && !ex.error) setExpRows(ex.data || []);
       if (tr && !tr.error) setTransferRows(tr.data || []);
     }
-    setForm((p) => ({ ...p, account_id: p.account_id || (a.data?.[0] ? a.data[0].id : '') }));
+    setForm((p) => ({ ...p, account_id: p.account_id || defaultAcct(a.data || []) }));
   };
 
   useEffect(() => { load(); }, [table, showBankBalance]);
@@ -395,14 +402,14 @@ export default function EntryPage({
           ? <div>{balanceLabel}<b>{f(bankBalance)}</b></div>
           : <div>Biggest category<b>{top}</b></div>}
       </div>
-      <div style={{ display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:12 }}>
+      {!isStaff && <div style={{ display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:12 }}>
         <span style={{ fontSize:12,fontWeight:500,color:'var(--muted)' }}>Account:</span>
         <button type="button" style={filterBtnStyle('all')} onClick={()=>setAcctFilter('all')}>All</button>
         <button type="button" style={filterBtnStyle('bank')} onClick={()=>setAcctFilter('bank')}>Bank</button>
         <button type="button" style={filterBtnStyle('cash')} onClick={()=>setAcctFilter('cash')}>Cash</button>
-      </div>
+      </div>}
       <div style={{ display:'flex',gap:10,flexWrap:'wrap' }}>
-        {renderActions && renderActions({ openModal: () => { setErr(''); setEditingId(null); resetForm(); setLocalOpen(true); } })}
+        {renderActions && <span className="wr" style={{ display:'contents' }}>{renderActions({ openModal: () => { setErr(''); setEditingId(null); resetForm(); setLocalOpen(true); } })}</span>}
         <button type="button" className="alt" onClick={csv}>Export CSV</button>
       </div>
       {!isOpen && err && <p className="err">{err}</p>}
@@ -443,7 +450,7 @@ export default function EntryPage({
                   )}
                   <td className="n" style={{ textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>{f(x.a)}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <span className="entry-reg-actions">
+                    <span className="entry-reg-actions wr">
                       <a className="entry-reg-act" title={'Edit ' + noun} onClick={() => startEdit(x)}>
                         <PencilIcon />
                       </a>

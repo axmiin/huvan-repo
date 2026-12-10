@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { sb } from '../../lib/supabase';
+import { useBusinessProfile } from '../../lib/business';
 import { f, today } from '../../lib/util';
 import ReceiptScanner from '../../components/ReceiptScanner';
 
@@ -159,6 +160,7 @@ const Modal = ({ title, subtitle, onClose, children, wide }) => (
 
 // ── invoice / quotation sheet (A4 proportions, always white) ──
 function Sheet({ doc, scale = 1 }) {
+  const biz = useBusinessProfile();
   const { no, date, cust, items, type } = doc;
   const isQuote = type === 'quotation';
   const rows = useMemo(() => items.filter((it) => it.d || num(it.r)), [items]);
@@ -188,13 +190,10 @@ function Sheet({ doc, scale = 1 }) {
       <div style={{ position: 'absolute', left: 0, top: 140, width: 470, height: 2, background: '#d8d0cb' }} />    
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 43, background: '#634029' }} />
 
-      <img src={LOGO} alt="Huvan Café" style={{ position: 'absolute', left: 80, top: 20, width: 104, height: 104, objectFit: 'cover' }} />
+      <img src={LOGO} alt={biz.business_name} style={{ position: 'absolute', left: 80, top: 20, width: 104, height: 104, objectFit: 'cover' }} />
 
       <div style={{ position: 'absolute', right: 80, top: 40, color: '#7b6558', fontWeight: 500, fontSize: 13, lineHeight: '20px', textAlign: 'right' }}>
-        +960 9977314 / +960 7718858<br />
-        huvancafe@gmail.com<br />
-        Sh. Funadhoo, Riyal<br />
-        Republic of Maldives
+        {[biz.phone, biz.email, ...String(biz.address).split('\n')].filter(Boolean).map((line, i) => <div key={i}>{line}</div>)}
       </div>
 
       <div style={{ position: 'absolute', right: 80, top: 162, textAlign: 'right', lineHeight: '27px', fontSize: 14 }}>
@@ -299,8 +298,8 @@ function Sheet({ doc, scale = 1 }) {
           <img src={STAMP} alt="Stamp" style={{ position: 'absolute', left: 73, top: -24, width: 81, height: 81, objectFit: 'contain' }} />
         </div>
         <div style={{ fontSize: 14, lineHeight: '27px' }}>Account Details:</div>
-        <div style={{ fontSize: 14, lineHeight: '27px' }}>Account Name: Huvan Café</div>
-        <div style={{ fontSize: 14, lineHeight: '27px' }}>Account Number: 7770000157347</div>
+        <div style={{ fontSize: 14, lineHeight: '27px' }}>Account Name: {biz.account_name}</div>
+        <div style={{ fontSize: 14, lineHeight: '27px' }}>Account Number: {biz.account_number}</div>
         {isQuote && <div style={{ fontSize: 12, color: '#888', marginTop: 12, fontStyle: 'italic' }}>This quotation is valid for 30 days from the date above.</div>}
       </div>
     </div>
@@ -918,9 +917,9 @@ export default function Invoices() {
                 <ItemRow key={i} item={it} idx={i} onChange={changeItem} onDelete={delItem} />
               ))}
 
-              <Btn alt onClick={addItem} style={{ width: '100%', fontSize: 12, padding: '7px 12px', background: '#faf8f5', borderColor: '#cfc6be', color: '#1c1917' }}>
+              <span className="wr" style={{ display: 'contents' }}><Btn alt onClick={addItem} style={{ width: '100%', fontSize: 12, padding: '7px 12px', background: '#faf8f5', borderColor: '#cfc6be', color: '#1c1917' }}>
                 + Add line item
-              </Btn>
+              </Btn></span>
             </div>
 
             {/* total bar */}
@@ -943,9 +942,9 @@ export default function Invoices() {
             {err && <p className="err" style={{ marginTop: 8 }}>{err}</p>}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
-              <Btn onClick={saveDoc} disabled={saving} style={{ width: '100%' }}>
+              <span className="wr" style={{ display: 'contents' }}><Btn onClick={saveDoc} disabled={saving} style={{ width: '100%' }}>
                 {saving ? 'Saving…' : doc.id ? 'Update' : 'Save'}
-              </Btn>
+              </Btn></span>
               <Btn alt onClick={() => setModal('preview')} style={{ width: '100%' }}>
                 Preview A4
               </Btn>
@@ -958,9 +957,9 @@ export default function Invoices() {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <h2 style={{ margin: 0 }}>Saved documents</h2>
-              <Btn onClick={() => newDoc('invoice')} style={{ padding: '6px 12px', fontSize: 12 }}>
+              <span className="wr" style={{ display: 'contents' }}><Btn onClick={() => newDoc('invoice')} style={{ padding: '6px 12px', fontSize: 12 }}>
                 + New Document
-              </Btn>
+              </Btn></span>
             </div>
 
             <div style={{ display: 'flex', gap: 6 }}>
@@ -1070,7 +1069,7 @@ export default function Invoices() {
                               <EyeIcon />
                             </a>
                             <a
-                              className="inv-icon-btn"
+                              className="inv-icon-btn wr"
                               onClick={(e) => deleteDoc(s.id, e)}
                               title="Delete"
                               style={{ fontSize: 15, lineHeight: 1 }}

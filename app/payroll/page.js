@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { sb } from '../../lib/supabase';
+import { useBusinessProfile } from '../../lib/business';
 import { f, dmy, today } from '../../lib/util';
 
-const OWNER = 'Ali Azeem, Manager';
 
 const LOGO = '/Logo.png';
 const STAMP = '/stamp.png';
@@ -45,6 +45,7 @@ const monthBounds = (ym) => {
 
 function Payslip({ p, staff, accounts, no, onClose }) {
   const [downloading, setDownloading] = useState(false);
+  const biz = useBusinessProfile();
   const st = staff.find((x)=>x.id===p.staff_id)||{};
   const ac = accounts.find((x)=>x.id===p.account_id)||{};
   const monthLabel = (m) => { const [y,mo]=m.split('-'); return new Date(y,mo-1,1).toLocaleString('en-US',{month:'long',year:'numeric'}); };
@@ -147,7 +148,7 @@ function Payslip({ p, staff, accounts, no, onClose }) {
           </div>
           {/* footer */}
           <div style={{ padding:'14px 24px',borderTop:'1px solid #f0ede9',display:'flex',justifyContent:'space-between',alignItems:'center',background:'#fff' }}>
-            <div style={{ fontSize:11,color:'#9a8880',lineHeight:1.6 }}>Authorised by<br/><strong style={{ fontSize:12,color:'#1a1410' }}>{OWNER}</strong></div>
+            <div style={{ fontSize:11,color:'#9a8880',lineHeight:1.6 }}>Authorised by<br/><strong style={{ fontSize:12,color:'#1a1410' }}>{biz.signatory}</strong>{biz.signatory_position && <><br/>{biz.signatory_position}</>}</div>
             <img src={STAMP} alt="Stamp" style={{ width:52,height:52,objectFit:'contain',opacity:.8 }}/>
           </div>
         </div>
@@ -209,7 +210,8 @@ export default function Payroll() {
     if(p.data) setPayments(p.data);
     if(a.data) { setAccounts(a.data); setPf(x=>({...x,account_id:x.account_id||(a.data[0]?.id||'')})); }
   };
-  useEffect(()=>{ if(role==='owner') load(); },[role]);
+  const canView = role==='owner' || role==='viewer';
+  useEffect(()=>{ if(canView) load(); },[role]);
 
   const nextNo = () => {
     const y=new Date().getFullYear(),nums=payments.map(p=>{ const m=/^PS(\d{4})\/(\d+)$/.exec(p.payslip_no||''); return m&&+m[1]===y?+m[2]:0; });
@@ -255,12 +257,12 @@ export default function Payroll() {
   const unpaid = active.length - paid;
 
   if(role===null) return <p className="muted">Loading…</p>;
-  if(role!=='owner') return <><h1>Payroll</h1><p className="muted">You don't have permission to view this page.</p></>;
+  if(!canView) return <><h1>Payroll</h1><p className="muted">You don't have permission to view this page.</p></>;
 
   return (<>
     <h1>Payroll</h1>
     <div style={{ display:'flex',gap:10,marginBottom:20,flexWrap:'wrap' }}>
-      <Btn alt onClick={()=>{setErr('');setModal('addstaff')}}>+ Add staff</Btn>
+      <span className="wr" style={{ display:'contents' }}><Btn alt onClick={()=>{setErr('');setModal('addstaff')}}>+ Add staff</Btn>
       <Btn onClick={async ()=>{
         const first=active[0];
         setErr('');
@@ -276,7 +278,7 @@ export default function Payroll() {
         setModal('payment');
         const bonus = await fetchMonthBonus(month);
         setPf(prev => ({ ...prev, bonus: String(bonus) }));
-      }}>💳 Record payment</Btn>
+      }}>💳 Record payment</Btn></span>
     </div>
 
     <div className="card" style={{ marginBottom:16 }}>
@@ -307,7 +309,7 @@ export default function Payroll() {
           <span style={{ fontSize:11,fontWeight:500,padding:'3px 10px',borderRadius:20,background:paidIds.has(s.id)?'#eaf3de':'#fcebeb',color:paidIds.has(s.id)?'#3b6d11':'#a32d2d',marginRight:8,whiteSpace:'nowrap' }}>
             {paidIds.has(s.id)?'Paid':'Unpaid'}
           </span>
-          <button onClick={()=>{setEditing({...s});setErr('');setModal('editstaff')}} style={{ margin:0,padding:'5px 10px',background:'transparent',border:'1px solid var(--line)',borderRadius:8,cursor:'pointer',fontSize:12,color:'var(--ink)' }}>Edit</button>
+          <button className="wr" onClick={()=>{setEditing({...s});setErr('');setModal('editstaff')}} style={{ margin:0,padding:'5px 10px',background:'transparent',border:'1px solid var(--line)',borderRadius:8,cursor:'pointer',fontSize:12,color:'var(--ink)' }}>Edit</button>
         </div>
       ))}
     </div>
@@ -315,7 +317,7 @@ export default function Payroll() {
     <div className="card">
       <h2>Payment history</h2>
       <div className="xt">
-        <table><thead><tr><th>Month</th><th>Staff</th><th>Basic</th><th>Bonus</th><th>Deduction</th><th>Net</th><th>Account</th><th>Note</th><th></th><th></th></tr></thead>
+        <table><thead><tr><th>Month</th><th>Staff</th><th>Basic</th><th>Bonus</th><th>Deduction</th><th>Net</th><th>Account</th><th>Note</th><th></th><th className="wr"></th></tr></thead>
           <tbody>{payments.length?payments.map(p=>{
             const st2=staff.find(x=>x.id===p.staff_id)||{};
             const ac2=accounts.find(x=>x.id===p.account_id)||{};
@@ -327,7 +329,7 @@ export default function Payroll() {
               <td className="n" style={{ fontWeight:600 }}>{f(p.net_pay)}</td>
               <td>{ac2.name}</td><td>{p.note||'—'}</td>
               <td><a onClick={()=>setViewSlip(p)} style={{ cursor:'pointer',fontSize:12,color:'var(--accent)',whiteSpace:'nowrap' }}>Payslip</a></td>
-              <td><a onClick={()=>delPayment(p)} style={{ cursor:'pointer',color:'var(--muted)' }}>×</a></td>
+              <td className="wr"><a onClick={()=>delPayment(p)} style={{ cursor:'pointer',color:'var(--muted)' }}>×</a></td>
             </tr>);
           }):<tr><td colSpan="10">No payments yet</td></tr>}</tbody>
         </table>

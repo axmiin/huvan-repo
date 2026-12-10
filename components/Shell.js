@@ -4,7 +4,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { sb } from '../lib/supabase';
+import { sb, setReadOnly } from '../lib/supabase';
+import { onColor } from '../lib/util';
+import { RoleContext, canOpen, STAFF_PATHS } from '../lib/role';
 
 const Svg = ({ d }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ width:18,height:18,flex:'none' }}>
@@ -34,12 +36,13 @@ const Brand = ({ onClick }) => (
   </Link>
 );
 
-function Sidebar({ path, onNav, onSignOut, email }) {
+function Sidebar({ path, onNav, onSignOut, email, role }) {
+  const nav = role === 'staff' ? NAV.filter(([h]) => STAFF_PATHS.includes(h)) : NAV;
   return (
     <div className="sidebar-inner">
       <Brand/>
       <nav className="sidenav">
-        {NAV.map(([h,t,d]) => (
+        {nav.map(([h,t,d]) => (
           <Link key={h} href={h} className={'nl'+(path===h?' on':'')} onClick={onNav}>
             <Svg d={d}/>{t}
           </Link>
@@ -101,6 +104,8 @@ export default function Shell({ children }) {
     setMsg('');
     try { await sb.auth.signOut({ scope:'local' }); } catch {}
     applyTheme('light');
+    setReadOnly(false);
+    document.documentElement.removeAttribute('data-readonly');
     setSession(null);
     setRole(null);
     setEm('');
@@ -122,15 +127,24 @@ export default function Shell({ children }) {
     try {
       if (email) await sb.from('profiles').update({ email }).eq('id', uid);
       const { data: prof } = await sb.from('profiles').select('role').eq('id', uid).maybeSingle();
-      setRole(prof?.role || 'pending');
+      const r = prof?.role || 'pending';
+      // Must be set before the role state, so pages never render a writable UI for a viewer.
+      setReadOnly(r === 'viewer');
+      if (r === 'viewer') document.documentElement.setAttribute('data-readonly', 'true');
+      else document.documentElement.removeAttribute('data-readonly');
+      setRole(r);
       const { data: pref } = await sb.from('user_preferences').select('theme,accent').eq('id', uid).maybeSingle();
       if (pref) {
         applyTheme(pref.theme || 'light');
-        document.documentElement.style.setProperty('--accent', pref.accent || '#C19A6B');
+        const accent = pref.accent || '#C19A6B';
+        document.documentElement.style.setProperty('--accent', accent);
+        document.documentElement.style.setProperty('--on', onColor(accent));
       } else {
         applyTheme('light');
       }
     } catch {
+      setReadOnly(false);
+      document.documentElement.removeAttribute('data-readonly');
       setRole('pending');
     }
   };
@@ -219,7 +233,7 @@ export default function Shell({ children }) {
   return (
     <div className="shell">
       <aside className="side">
-        <Sidebar path={path} onNav={() => {}} onSignOut={handleSignOut} email={userEmail}/>
+        <Sidebar path={path} onNav={() => {}} onSignOut={handleSignOut} email={userEmail} role={role}/>
       </aside>
       {drawerOpen && <div className="drawer-overlay" onClick={() => setDrawerOpen(false)}/>}
       <aside className={'drawer'+(drawerOpen?' drawer-open':'')}>
@@ -228,9 +242,14 @@ export default function Shell({ children }) {
             <Svg d={CLOSE_IC}/>
           </button>
         </div>
-        <Sidebar path={path} onNav={() => setDrawerOpen(false)} onSignOut={handleSignOut} email={userEmail}/>
+        <Sidebar path={path} onNav={() => setDrawerOpen(false)} onSignOut={handleSignOut} email={userEmail} role={role}/>
       </aside>
       <div className="main-wrap">
+        {role === 'viewer' && (
+          <div style={{ background:'var(--soft)',borderBottom:'1px solid var(--line)',padding:'6px 16px',fontSize:12,color:'var(--ink)',textAlign:'center' }}>
+            <strong>View-only access.</strong> You can see everything but cannot make changes.
+          </div>
+        )}
         <header className="top">
           <button aria-label="Open menu" onClick={() => setDrawerOpen(true)} style={{ margin:0,padding:6,background:'none',border:'none',color:'var(--ink)',cursor:'pointer' }}>
             <Svg d={MENU_IC}/>
@@ -244,7 +263,17 @@ export default function Shell({ children }) {
             <Svg d={theme === 'dark' ? SUN_IC : MOON_IC}/>
           </button>
         </header>
-        <main>{children}</main>
+        <main>
+          <RoleContext.Provider value={role}>
+            {canOpen(role, path) ? children : (
+              <>
+                <h1>No access</h1>
+                <p className="muted" style={{ marginBottom:12 }}>Your account does not have access to this page.</p>
+                <Link href="/" style={{ color:'var(--accent)',fontWeight:600 }}>Go to dashboard</Link>
+              </>
+            )}
+          </RoleContext.Provider>
+        </main>
       </div>
     </div>
   );
