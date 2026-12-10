@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, useRef, useMemo } from 'react';
+import { Modal } from '../../components/ui';
 import { sb } from '../../lib/supabase';
 import { useBusinessProfile } from '../../lib/business';
 import { f, today } from '../../lib/util';
@@ -33,10 +34,10 @@ const docStatus = (s) => ((s?.data || s)?.status === 'paid' ? 'paid' : 'open');
 const inputFieldStyle = {
   width: '100%',
   padding: '9px 11px',
-  border: '1px solid #cfc6be',
+  border: '1px solid var(--line-strong)',
   borderRadius: 10,
-  background: '#faf8f5',
-  color: '#1c1917',
+  background: 'var(--panel)',
+  color: 'var(--ink)',
   boxSizing: 'border-box',
 };
 
@@ -101,62 +102,6 @@ const Field = ({ label, children, style: s }) => (
 );
 
 // ── modal ─────────────────────────────────────────────────
-const Modal = ({ title, subtitle, onClose, children, wide }) => (
-  <div
-    style={{
-      position: 'fixed',
-      inset: 0,
-      background: 'rgba(15, 15, 15, 0.55)',
-      backdropFilter: 'blur(3px)',
-      zIndex: 60,
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: 16,
-    }}
-    onClick={(e) => e.target === e.currentTarget && onClose()}
-  >
-    <div
-      style={{
-        background: 'var(--panel)',
-        border: '1px solid var(--line)',
-        borderRadius: 18,
-        padding: 20,
-        width: '100%',
-        maxWidth: wide ? 860 : 460,
-        maxHeight: '92vh',
-        overflowY: 'auto',
-        boxShadow: '0 20px 50px rgba(0,0,0,0.22)',
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
-        <div>
-          <div style={{ fontSize: 16, fontWeight: 700 }}>{title}</div>
-          {subtitle && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{subtitle}</div>}
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          style={{
-            margin: 0,
-            width: 30,
-            height: 30,
-            borderRadius: 8,
-            background: '#faf8f5',
-            border: '1px solid #cfc6be',
-            color: '#57534e',
-            cursor: 'pointer',
-            fontSize: 15,
-            lineHeight: 1,
-          }}
-        >
-          ✕
-        </button>
-      </div>
-      {children}
-    </div>
-  </div>
-);
 
 // ── invoice / quotation sheet (A4 proportions, always white) ──
 function Sheet({ doc, scale = 1 }) {
@@ -342,8 +287,8 @@ function ItemRow({ item, idx, onChange, onDelete }) {
             margin: 0,
             padding: 0,
             height: 36,
-            background: '#faf8f5',
-            border: '1px solid #cfc6be',
+            background: 'var(--panel)',
+            border: '1px solid var(--line-strong)',
             borderRadius: 9,
             cursor: 'pointer',
             color: '#57534e',
@@ -664,8 +609,8 @@ export default function Invoices() {
           grid-template-columns: 1fr 1fr;
           gap: 4px;
           padding: 4px;
-          background: #faf8f5;
-          border: 1px solid #cfc6be;
+          background: var(--panel);
+          border: 1px solid var(--line-strong);
           border-radius: 11px;
           margin-bottom: 14px;
         }
@@ -811,9 +756,9 @@ export default function Invoices() {
                     fontWeight: 600,
                     padding: '2px 8px',
                     borderRadius: 20,
-                    background: doc.id && !dirty ? 'rgba(39, 174, 96, 0.14)' : '#faf8f5',
+                    background: doc.id && !dirty ? 'rgba(39, 174, 96, 0.14)' : 'var(--panel)',
                     color: doc.id && !dirty ? '#27ae60' : '#57534e',
-                    border: '1px solid #cfc6be',
+                    border: '1px solid var(--line-strong)',
                   }}
                 >
                   {doc.id ? (dirty ? 'Unsaved' : 'Saved') : 'Draft'}
@@ -826,8 +771,8 @@ export default function Invoices() {
                   margin: 0,
                   padding: '4px 9px',
                   borderRadius: 8,
-                  border: '1px solid #cfc6be',
-                  background: '#faf8f5',
+                  border: '1px solid var(--line-strong)',
+                  background: 'var(--panel)',
                   color: '#57534e',
                   font: 'inherit',
                   fontSize: 11,
@@ -917,7 +862,7 @@ export default function Invoices() {
                 <ItemRow key={i} item={it} idx={i} onChange={changeItem} onDelete={delItem} />
               ))}
 
-              <span className="wr" style={{ display: 'contents' }}><Btn alt onClick={addItem} style={{ width: '100%', fontSize: 12, padding: '7px 12px', background: '#faf8f5', borderColor: '#cfc6be', color: '#1c1917' }}>
+              <span className="wr" style={{ display: 'contents' }}><Btn alt onClick={addItem} style={{ width: '100%', fontSize: 12, padding: '7px 12px', background: 'var(--panel)', borderColor: 'var(--line-strong)', color: 'var(--ink)' }}>
                 + Add line item
               </Btn></span>
             </div>
@@ -925,8 +870,8 @@ export default function Invoices() {
             {/* total bar */}
             <div
               style={{
-                background: '#faf8f5',
-                border: '1px solid #cfc6be',
+                background: 'var(--panel)',
+                border: '1px solid var(--line-strong)',
                 borderRadius: 11,
                 padding: '11px 13px',
                 marginTop: 12,
@@ -936,7 +881,7 @@ export default function Invoices() {
               }}
             >
               <span style={{ fontSize: 12, fontWeight: 600, color: '#57534e' }}>Total Amount</span>
-              <span style={{ fontSize: 16, fontWeight: 700, color: '#1c1917' }}>MVR {f(currentTotal)}</span>
+              <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)' }}>MVR {f(currentTotal)}</span>
             </div>
 
             {err && <p className="err" style={{ marginTop: 8 }}>{err}</p>}

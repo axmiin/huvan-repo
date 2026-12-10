@@ -7,10 +7,11 @@ import { f, onColor } from '../../lib/util';
 import { DEFAULT_PROFILE, loadBusinessProfile } from '../../lib/business';
 
 /* ── shared mini components ── */
-const Inp = ({ style: s, ...p }) => (<input style={{ width:'100%',padding:'8px 10px',border:'1px solid var(--line)',borderRadius:9,background:'var(--bg)',color:'var(--ink)',font:'inherit',fontSize:13,...s }} {...p}/>);
-const Btn = ({ alt, danger, style: s, ...p }) => (<button style={{ margin:0,padding:'8px 14px',background:danger?'#c0392b':alt?'transparent':'var(--accent)',color:danger?'#fff':alt?'var(--ink)':'var(--on)',border:alt?'1px solid var(--line)':'none',borderRadius:9,font:'inherit',fontWeight:600,fontSize:13,cursor:'pointer',...s }} {...p}/>);
+const Inp = ({ style: s, ...p }) => (<input style={{ width:'100%',height:36,padding:'0 10px',border:'1px solid var(--line-strong)',borderRadius:8,background:'var(--panel)',color:'var(--ink)',font:'inherit',fontSize:13,...s }} {...p}/>);
+const Btn = ({ alt, danger, style: s, ...p }) => (<button style={{ margin:0,height:36,padding:'0 14px',background:danger?'var(--bad)':alt?'transparent':'var(--accent)',color:danger?'#fff':alt?'var(--ink)':'var(--on)',border:alt?'1px solid var(--line-strong)':'none',borderRadius:8,font:'inherit',fontWeight:600,fontSize:13,cursor:'pointer',...s }} {...p}/>);
 
 const ACCENTS = [
+  { name:'Indigo', value:'#3D5AFE' },
   { name:'Caramel', value:'#C19A6B' },
   { name:'Slate', value:'#5B7FA6' },
   { name:'Sage', value:'#6A9B7E' },
@@ -396,24 +397,23 @@ function BusinessTab({ readOnly = false }) {
 /* ── Tab 3: Appearance ── */
 function AppearanceTab({ userId }) {
   const [theme, setTheme] = useState('light');
-  const [accent, setAccent] = useState('#C19A6B');
+  const [accent, setAccent] = useState('#3D5AFE');
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
-  const persisted = useRef({ theme:'light', accent:'#C19A6B' }); // what is stored in the database
+  const persisted = useRef(null); // what is stored in the database (null until loaded)
 
   useEffect(() => {
     if (!userId) return;
     sb.from('user_preferences').select('theme,accent').eq('id',userId).maybeSingle().then(({ data }) => {
-      if (data) {
-        persisted.current = { theme:data.theme||'light', accent:data.accent||'#C19A6B' };
-        setTheme(persisted.current.theme); setAccent(persisted.current.accent);
-      }
+      persisted.current = { theme:data?.theme||'light', accent:data?.accent||'#3D5AFE' };
+      setTheme(persisted.current.theme); setAccent(persisted.current.accent);
       setLoading(false);
     });
   }, [userId]);
 
   // Leaving the tab without saving: undo the live preview so the app matches what is stored.
   useEffect(() => () => {
+    if (!persisted.current) return;
     const { theme: t, accent: a } = persisted.current;
     if (t === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
     document.documentElement.style.setProperty('--accent', a);
@@ -475,7 +475,7 @@ function AppearanceTab({ userId }) {
       </div>
 
       <div style={{ gridColumn:'1/-1',display:'flex',justifyContent:'flex-end',alignItems:'center',gap:12 }}>
-        {(theme !== persisted.current.theme || accent !== persisted.current.accent) && <span style={{ fontSize:12,color:'var(--muted)' }}>Preview only - click Save to keep it.</span>}
+        {persisted.current && (theme !== persisted.current.theme || accent !== persisted.current.accent) && <span style={{ fontSize:12,color:'var(--muted)' }}>Preview only - click Save to keep it.</span>}
         <Btn onClick={save} style={{ minWidth:120,background:saved?'#27ae60':undefined,color:saved?'#fff':undefined }}>{saved?'Saved!':'Save changes'}</Btn>
       </div>
     </div>
@@ -511,12 +511,10 @@ export default function Settings() {
 
   return (
     <>
-      <h1>Settings</h1>
-      <div style={{ display:'flex',gap:4,marginBottom:20,flexWrap:'wrap' }}>
+      <div className="page-head"><div><h1>Settings</h1><p>Manage business details, bonus rules, users and appearance.</p></div></div>
+      <div className="tabs" role="tablist">
         {tabs.map(t => (
-          <button key={t.key} onClick={()=>setTab(t.key)} style={{ margin:0,padding:'8px 16px',borderRadius:10,cursor:'pointer',font:'inherit',fontSize:13,fontWeight:600,background:tab===t.key?'var(--accent)':'var(--bg)',color:tab===t.key?'var(--on)':'var(--muted)',border:'1px solid',borderColor:tab===t.key?'var(--accent)':'var(--line)' }}>
-            {t.label}
-          </button>
+          <button key={t.key} role="tab" aria-selected={tab===t.key} className={tab===t.key?'on':''} onClick={()=>setTab(t.key)}>{t.label}</button>
         ))}
       </div>
       {tab==='payroll' && (role==='owner' || role==='viewer') && <BonusTab readOnly={role==='viewer'}/>}

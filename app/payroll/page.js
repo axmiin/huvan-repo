@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
+import { Modal } from '../../components/ui';
 import { sb } from '../../lib/supabase';
 import { useBusinessProfile } from '../../lib/business';
 import { f, dmy, today } from '../../lib/util';
@@ -8,19 +9,6 @@ import { f, dmy, today } from '../../lib/util';
 const LOGO = '/Logo.png';
 const STAMP = '/stamp.png';
 
-const Modal = ({ title, onClose, children }) => (
-  <div style={{ position:'fixed',inset:0,background:'rgba(0,0,0,0.45)',zIndex:50,display:'flex',alignItems:'flex-end',justifyContent:'center' }}
-    onClick={(e)=>e.target===e.currentTarget&&onClose()}>
-    <div style={{ background:'#f0ece8',borderRadius:'16px 16px 0 0',padding:20,width:'100%',maxWidth:440,
-      paddingBottom:'calc(20px + env(safe-area-inset-bottom))',maxHeight:'90vh',overflowY:'auto' }}>
-      <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14 }}>
-        <span style={{ fontSize:16,fontWeight:600 }}>{title}</span>
-        <button onClick={onClose} style={{ margin:0,padding:6,background:'none',border:'none',color:'var(--muted)',cursor:'pointer',fontSize:20,lineHeight:1 }}>✕</button>
-      </div>
-      {children}
-    </div>
-  </div>
-);
 const Field = ({ label, children }) => (
   <div style={{ marginBottom:10 }}>
     <label style={{ display:'block',fontSize:12,fontWeight:500,color:'var(--muted)',marginBottom:4 }}>{label}</label>
@@ -260,9 +248,11 @@ export default function Payroll() {
   if(!canView) return <><h1>Payroll</h1><p className="muted">You don't have permission to view this page.</p></>;
 
   return (<>
-    <h1>Payroll</h1>
-    <div style={{ display:'flex',gap:10,marginBottom:20,flexWrap:'wrap' }}>
-      <span className="wr" style={{ display:'contents' }}><Btn alt onClick={()=>{setErr('');setModal('addstaff')}}>+ Add staff</Btn>
+    <div className="page-head">
+      <div><h1>Payroll</h1><p>Staff salaries, bonuses and payslips</p></div>
+      <div className="page-actions">
+        <input type="month" value={month} onChange={e=>setMonth(e.target.value)} aria-label="Month" style={{ width:170 }}/>
+        <span className="wr" style={{ display:'contents' }}><Btn alt onClick={()=>{setErr('');setModal('addstaff')}}>+ Add staff</Btn>
       <Btn onClick={async ()=>{
         const first=active[0];
         setErr('');
@@ -279,13 +269,11 @@ export default function Payroll() {
         const bonus = await fetchMonthBonus(month);
         setPf(prev => ({ ...prev, bonus: String(bonus) }));
       }}>💳 Record payment</Btn></span>
+      </div>
     </div>
 
     <div className="card" style={{ marginBottom:16 }}>
-      <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14,flexWrap:'wrap',gap:8 }}>
-        <h2 style={{ margin:0 }}>Monthly summary</h2>
-        <input type="month" value={month} onChange={e=>setMonth(e.target.value)} style={{ padding:'6px 10px',border:'1px solid var(--line)',borderRadius:8,background:'var(--bg)',color:'var(--ink)' }}/>
-      </div>
+      <h2>Monthly summary</h2>
       <div className="sum">
         <div>Total payroll<b>{f(monthTotal)}</b></div>
         <div>Paid<b style={{ color:'#27ae60' }}>{paid} staff</b></div>
@@ -298,7 +286,7 @@ export default function Payroll() {
       {active.length===0 && <p className="muted" style={{ fontSize:13 }}>No staff yet. Add someone to get started.</p>}
       {active.map(s=>(
         <div key={s.id} style={{ display:'flex',alignItems:'center',gap:12,padding:'10px 0',borderBottom:'1px solid var(--line)' }}>
-          <div style={{ width:36,height:36,borderRadius:'50%',background:'rgba(193,154,107,.2)',color:'#7a5c38',display:'flex',alignItems:'center',justifyContent:'center',fontSize:13,fontWeight:600,flex:'none' }}>
+          <div style={{ width:36,height:36,borderRadius:'50%',background:'var(--soft)',color:'var(--ink)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:13,fontWeight:600,flex:'none' }}>
             {s.name.split(' ').map(w=>w[0]).slice(0,2).join('')}
           </div>
           <div style={{ flex:1,minWidth:0 }}>
