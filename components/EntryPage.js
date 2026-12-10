@@ -1,10 +1,11 @@
 //Entry Page
 
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { sb } from '../lib/supabase';
 import { f, dmy, today } from '../lib/util';
 import { useRole } from '../lib/role';
+import { parseCsv, parseDate, parseAmount } from '../lib/csv';
 
 const compareLatest = (a, b) => {
   const dateCmp = String(b.entry_date || '').localeCompare(String(a.entry_date || ''));
@@ -93,9 +94,9 @@ function Typeahead({ value, onChange, onPick, options, style, placeholder, capti
   );
 }
 
-const Modal = ({ title, onClose, children }) => (
+const Modal = ({ title, onClose, children, wide }) => (
   <div style={{ position:'fixed',inset:0,background:'rgba(0,0,0,0.45)',zIndex:50,display:'flex',alignItems:'flex-end',justifyContent:'center' }} onClick={(e)=>e.target===e.currentTarget&&onClose()}>
-    <div style={{ background:'#f0ece8',borderRadius:'16px 16px 0 0',padding:20,width:'100%',maxWidth:440,paddingBottom:'calc(20px + env(safe-area-inset-bottom))',maxHeight:'90vh',overflowY:'auto' }}>
+    <div style={{ background:'#f0ece8',borderRadius:'16px 16px 0 0',padding:20,width:'100%',maxWidth:wide?720:440,paddingBottom:'calc(20px + env(safe-area-inset-bottom))',maxHeight:'90vh',overflowY:'auto' }}>
       <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14 }}>
         <span style={{ fontSize:16,fontWeight:600 }}>{title}</span>
         <button type="button" onClick={onClose} style={{ margin:0,padding:6,background:'none',border:'none',color:'var(--muted)',cursor:'pointer',fontSize:20,lineHeight:1 }}>✕</button>
@@ -133,6 +134,7 @@ export default function EntryPage({
   const [localOpen, setLocalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
   const [acctFilter, setAcctFilter] = useState(isStaff ? 'cash' : 'all');
   const [isMobile, setIsMobile] = useState(false);
   const [form, setForm] = useState({ entry_date: today(), details: '', category: '', amount: '', account_id: '' });
@@ -319,6 +321,62 @@ export default function EntryPage({
     l.download = 'huvan-' + table + '.csv'; l.click();
   };
 
+  // ── Import CSV ──
+  const fileRef = useRef(null);
+  const [imp, setImp] = useState(null); // { rows, acct, busy, err }
+
+  const buildImportRows = (matrix, defaultAcct) => {
+    if (!matrix.length) return [];
+    const head = matrix[0].map((h) => h.trim().toLowerCase());
+    const hasHeader = head.includes('date') && (head.includes('amount') || head.includes('details'));
+    const idx = (names, fallback) => { const i = head.findIndex((h) => names.includes(h)); return hasHeader ? i : fallback; };
+    const col = { date: idx(['date'], 0), details: idx(['details', 'description', 'detail'], 1), amount: idx(['amount'], 2), category: idx(['category'], 3), account: idx(['account'], 4) };
+    const existing = new Set(rows.map((x) => `${x.entry_date}|${String(x.details || '').trim().toLowerCase()}|${(+x.amount).toFixed(2)}`));
+    return matrix.slice(hasHeader ? 1 : 0).map((r, i) => {
+      const get = (k) => (col[k] >= 0 && r[col[k]] != null ? String(r[col[k]]).trim() : '');
+      const date = parseDate(get('date'));
+      const amount = parseAmount(get('amount'));
+      const details = get('details');
+      const acctName = get('account');
+      const match = acctName ? accts.find((a) => a.name.trim().toLowerCase() === acctName.toLowerCase()) : null;
+      const errors = [];
+      if (!date) errors.push('Invalid date');
+      if (!details) errors.push('Missing details');
+      if (!(amount > 0)) errors.push('Amount must be above 0');
+      const note = acctName && !match ? `Account "${acctName}" not found - uses selected account` : '';
+      const dup = !errors.length && existing.has(`${date}|${details.toLowerCase()}|${amount.toFixed(2)}`);
+      return { line: i + 1 + (hasHeader ? 1 : 0), date, details, amount, category: get('category'), accountId: match ? match.id : '', note, errors, dup, include: !errors.length && !dup };
+    });
+  };
+
+  const onPickFile = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setErr('');
+    const matrix = parseCsv(await file.text());
+    const built = buildImportRows(matrix, defaultAcct(accts));
+    if (!built.length) return setErr('That file has no rows to import.');
+    setImp({ rows: built, acct: defaultAcct(accts), busy: false, err: '' });
+  };
+
+  const doImport = async () => {
+    const chosen = imp.rows.filter((r) => r.include && !r.errors.length);
+    if (!chosen.length) return;
+    if (!imp.acct) return setImp((p) => ({ ...p, err: 'Choose an account.' }));
+    setImp((p) => ({ ...p, busy: true, err: '' }));
+    const payload = chosen.map((r) => ({ entry_date: r.date, details: r.details, category: r.category || null, amount: r.amount, account_id: r.accountId || imp.acct }));
+    for (let i = 0; i < payload.length; i += 100) {
+      const res = await sb.from(table).insert(payload.slice(i, i + 100));
+      if (res.error) return setImp((p) => ({ ...p, busy: false, err: `Imported ${i} of ${payload.length} before an error: ${res.error.message}` }));
+    }
+    setImp(null);
+    setErr('');
+    setNotice(`Imported ${payload.length} ${payload.length === 1 ? 'entry' : 'entries'}.`);
+    setTimeout(() => setNotice(''), 4000);
+    load();
+  };
+
   const filterBtnStyle = (val) => ({
     margin:0, padding:'6px 14px', borderRadius:20, border:'1px solid',
     cursor:'pointer', font:'inherit', fontSize:12, fontWeight:600,
@@ -472,8 +530,13 @@ export default function EntryPage({
       <div style={{ display:'flex',gap:10,flexWrap:'wrap' }}>
         {renderActions && <span className="wr" style={{ display:'contents' }}>{renderActions({ openModal: () => { setErr(''); setEditingId(null); resetForm(); setLocalOpen(true); } })}</span>}
         <button type="button" className="alt" onClick={csv}>Export CSV</button>
+        <span className="wr" style={{ display:'contents' }}>
+          <button type="button" className="alt" onClick={() => fileRef.current && fileRef.current.click()}>Import CSV</button>
+          <input ref={fileRef} type="file" accept=".csv,text/csv,text/plain" onChange={onPickFile} style={{ display:'none' }} />
+        </span>
       </div>
       {!isOpen && err && <p className="err">{err}</p>}
+      {notice && <p style={{ fontSize:12,color:'#27ae60',marginTop:8 }}>{notice}</p>}
     </div>
     <div className="card">
       <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:10,flexWrap:'wrap' }}>
@@ -525,6 +588,53 @@ export default function EntryPage({
         </table>
       </div>
     </div>
+    {imp && (() => {
+      const total = imp.rows.length;
+      const bad = imp.rows.filter((r) => r.errors.length).length;
+      const dups = imp.rows.filter((r) => r.dup).length;
+      const picked = imp.rows.filter((r) => r.include && !r.errors.length);
+      const sum = picked.reduce((t, r) => t + r.amount, 0);
+      const toggle = (i) => setImp((p) => ({ ...p, rows: p.rows.map((r, j) => (j === i ? { ...r, include: !r.include } : r)) }));
+      return (
+        <Modal wide title={'Import ' + noun + 's from CSV'} onClose={() => !imp.busy && setImp(null)}>
+          <p style={{ fontSize:12,color:'var(--muted)',marginBottom:10 }}>
+            {total} rows found · {picked.length} ready{dups ? ` · ${dups} possible duplicate${dups > 1 ? 's' : ''} (unticked)` : ''}{bad ? ` · ${bad} with errors (skipped)` : ''}
+          </p>
+          <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Account for rows that don't name one</label>
+          <select value={imp.acct} onChange={(e) => setImp((p) => ({ ...p, acct: e.target.value }))} style={modalInputStyle}>
+            {accts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+          <div style={{ maxHeight:'38vh',overflow:'auto',border:'1px solid var(--line)',borderRadius:10,background:'var(--panel)' }}>
+            <table style={{ width:'100%',fontSize:12,borderCollapse:'collapse' }}>
+              <thead><tr>
+                <th style={{ width:28 }}></th><th style={{ textAlign:'left',padding:'6px 4px' }}>Date</th><th style={{ textAlign:'left' }}>Details</th><th style={{ textAlign:'right' }}>Amount</th><th style={{ textAlign:'left',paddingLeft:8 }}>Status</th>
+              </tr></thead>
+              <tbody>
+                {imp.rows.map((r, i) => (
+                  <tr key={i} style={{ opacity:r.errors.length ? .6 : 1 }}>
+                    <td style={{ padding:'6px 4px 6px 8px' }}><input type="checkbox" checked={r.include && !r.errors.length} disabled={!!r.errors.length} onChange={() => toggle(i)} style={{ width:16,height:16,padding:0,margin:0,appearance:'checkbox',WebkitAppearance:'checkbox',accentColor:'var(--accent)' }} /></td>
+                    <td style={{ whiteSpace:'nowrap',padding:'6px 4px' }}>{r.date ? fmtShortDate(r.date) : '—'}</td>
+                    <td style={{ maxWidth:220,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap' }} title={r.details}>{r.details || '—'}</td>
+                    <td style={{ textAlign:'right',whiteSpace:'nowrap',fontWeight:600 }}>{r.amount > 0 ? f(r.amount) : '—'}</td>
+                    <td style={{ paddingLeft:8,whiteSpace:'nowrap',fontSize:11,color:r.errors.length ? '#c0392b' : r.dup || r.note ? '#b9770e' : '#27ae60' }}>
+                      {r.errors.length ? r.errors.join(', ') : r.dup ? 'Possible duplicate' : r.note ? 'Check account' : 'Ready'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {imp.rows.some((r) => r.note) && <p style={{ fontSize:11,color:'#b9770e',marginTop:6 }}>Some rows name an account that does not exist here, so they will use the account selected above.</p>}
+          {imp.err && <p className="err">{imp.err}</p>}
+          <div style={{ display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginTop:14 }}>
+            <button type="button" className="alt" style={{ margin:0 }} disabled={imp.busy} onClick={() => setImp(null)}>Cancel</button>
+            <button type="button" style={{ margin:0 }} disabled={imp.busy || !picked.length} onClick={doImport}>
+              {imp.busy ? 'Importing…' : `Import ${picked.length} (${f(sum)})`}
+            </button>
+          </div>
+        </Modal>
+      );
+    })()}
     {isOpen && <Modal title={(editingId !== null ? 'Edit ' : 'Add ') + noun} onClose={close}><form onSubmit={saveEntry}>
       <div style={{ display:'grid',gridTemplateColumns:'1fr 1fr',gap:10 }}>
         <div>
