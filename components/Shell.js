@@ -194,9 +194,9 @@ export default function Shell({ children }) {
               {isSignUp ? 'Create a staff account to request access.' : 'Sign in to your account.'}
             </p>
             <label htmlFor="login-email">Email</label>
-            <input id="login-email" name="email" type="email" autoComplete="username" value={em} onChange={e => setEm(e.target.value)} required/>
+            <input id="login-email" name="username" type="email" inputMode="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={em} onChange={e => setEm(e.target.value)} required/>
             <label htmlFor="login-password">Password</label>
-            <input id="login-password" name="password" type="password" autoComplete={isSignUp ? 'new-password' : 'current-password'} value={pw} onChange={e => setPw(e.target.value)} required/>
+            <input id="login-password" name="password" type="password" autoComplete={isSignUp ? 'new-password' : 'current-password'} autoCapitalize="none" autoCorrect="off" value={pw} onChange={e => setPw(e.target.value)} required/>
             <button type="submit" disabled={submitting} style={{ width:'100%' }}>
               {submitting ? (isSignUp ? 'Creating account…' : 'Signing in…') : (isSignUp ? 'Create account' : 'Sign in')}
             </button>
