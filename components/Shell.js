@@ -1,7 +1,7 @@
 // Shell
 
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { sb, setReadOnly } from '../lib/supabase';
@@ -115,7 +115,11 @@ export default function Shell({ children }) {
     setSigningOut(false);
   };
 
+  const hydratedUid = useRef(null);
   const hydrateUser = async (activeSession) => {
+    // Supabase re-emits SIGNED_IN whenever the tab regains focus. For the same user that must not blank the app and reload every page.
+    if (activeSession?.user && hydratedUid.current === activeSession.user.id) { setSession(activeSession); return; }
+    hydratedUid.current = activeSession?.user?.id || null;
     setSession(activeSession);
     if (!activeSession?.user) {
       applyTheme('light');
