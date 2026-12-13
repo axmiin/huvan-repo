@@ -36,7 +36,7 @@ function DonutChart({ data, colors }) {
   return <canvas ref={canvasRef} />;
 }
 
-function TrendChart({ labels, values }) {
+function TrendChart({ labels, values, expValues }) {
   const canvasRef = useRef(null);
   const chartRef = useRef(null);
   useEffect(() => {
@@ -52,7 +52,8 @@ function TrendChart({ labels, values }) {
       grad.addColorStop(1, 'rgba(99,102,241,0)');
       chartRef.current = new window.Chart(canvasRef.current, {
         type: 'line',
-        data: { labels, datasets: [{ label: 'Revenue', data: values, borderColor: '#6366f1', backgroundColor: grad, borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#6366f1', pointBorderColor: isDark ? '#1a1a2e' : '#fff', pointBorderWidth: 2, pointHoverRadius: 6, tension: 0.45, fill: true }] },
+        data: { labels, datasets: [{ label: 'Revenue', data: values, borderColor: '#6366f1', backgroundColor: grad, borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#6366f1', pointBorderColor: isDark ? '#1a1a2e' : '#fff', pointBorderWidth: 2, pointHoverRadius: 6, tension: 0.45, fill: true },
+          ...(expValues ? [{ label: 'Expenses', data: expValues, borderColor: '#eb6834', backgroundColor: 'transparent', borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#eb6834', pointBorderColor: isDark ? '#1a1a2e' : '#fff', pointBorderWidth: 2, pointHoverRadius: 6, tension: 0.45, fill: false }] : [])] },
         options: {
           responsive: true, maintainAspectRatio: false,
           interaction: { mode: 'index', intersect: false },
@@ -62,7 +63,14 @@ function TrendChart({ labels, values }) {
               backgroundColor: isDark ? '#1e1e2e' : '#fff', titleColor: isDark ? '#f0efec' : '#0b0b0b',
               bodyColor: isDark ? '#c3c2b7' : '#52514e', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)',
               borderWidth: 1, padding: 10, cornerRadius: 8,
-              callbacks: { label: (c) => ' MVR ' + Number(c.raw).toLocaleString() }
+              callbacks: {
+                label: (c) => ' ' + c.dataset.label + ': MVR ' + Number(c.raw).toLocaleString(),
+                afterBody: (items) => {
+                  if (!expValues || !items.length) return '';
+                  const i = items[0].dataIndex; const d = values[i] - expValues[i];
+                  return '\nDifference: ' + (d < 0 ? '-' : '') + 'MVR ' + Math.abs(d).toLocaleString();
+                }
+              }
             }
           },
           scales: {
@@ -74,7 +82,7 @@ function TrendChart({ labels, values }) {
     };
     load();
     return () => { if (chartRef.current) chartRef.current.destroy(); };
-  }, [labels, values]);
+  }, [labels, values, expValues]);
   return <canvas ref={canvasRef} />;
 }
 
@@ -161,8 +169,9 @@ export default function Dashboard() {
     return {
       labels: months.map(m => { const [y, mo] = m.split('-'); return new Date(y, mo - 1, 1).toLocaleString('en-US', { month: 'short' }); }),
       values: months.map(m => sumMonth(sales, m)),
+      expValues: months.map(m => sumMonth(expenses, m)),
     };
-  }, [sales, month]);
+  }, [sales, expenses, month]);
 
   const monthLabel = (m) => { const [y, mo] = m.split('-'); return new Date(y, mo - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' }); };
   const revDelta = deltaLabel(curSales, prevSales);
@@ -220,10 +229,14 @@ export default function Dashboard() {
           </div>
 
           <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 14, padding: 18, overflow: 'hidden' }}>
-            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 2 }}>Monthly revenue</div>
-            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 14 }}>Income over the last 8 months</div>
+            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 2 }}>{isStaff ? 'Monthly revenue' : 'Revenue vs expenses'}</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: isStaff ? 14 : 8 }}>{isStaff ? 'Income over the last 8 months' : 'Last 8 months. Tap a month to see the difference'}</div>
+            {!isStaff && <div style={{ display: 'flex', gap: 16, fontSize: 12, color: 'var(--muted)', marginBottom: 10 }}>
+              <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 5, background: '#6366f1', marginRight: 6 }} />Revenue</span>
+              <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 5, background: '#eb6834', marginRight: 6 }} />Expenses</span>
+            </div>}
             <div style={{ position: 'relative', width: '100%', height: 220 }}>
-              <TrendChart labels={trendData.labels} values={trendData.values} />
+              <TrendChart labels={trendData.labels} values={trendData.values} expValues={isStaff ? null : trendData.expValues} />
             </div>
           </div>
         </div>
