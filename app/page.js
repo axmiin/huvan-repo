@@ -48,12 +48,12 @@ function TrendChart({ labels, values, expValues }) {
       const grid = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
       const ctx = canvasRef.current.getContext('2d');
       const grad = ctx.createLinearGradient(0, 0, 0, 240);
-      grad.addColorStop(0, isDark ? 'rgba(99,102,241,0.35)' : 'rgba(99,102,241,0.18)');
-      grad.addColorStop(1, 'rgba(99,102,241,0)');
+      grad.addColorStop(0, isDark ? 'rgba(22,163,74,0.35)' : 'rgba(22,163,74,0.18)');
+      grad.addColorStop(1, 'rgba(22,163,74,0)');
       chartRef.current = new window.Chart(canvasRef.current, {
         type: 'line',
-        data: { labels, datasets: [{ label: 'Revenue', data: values, borderColor: '#6366f1', backgroundColor: grad, borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#6366f1', pointBorderColor: isDark ? '#1a1a2e' : '#fff', pointBorderWidth: 2, pointHoverRadius: 6, tension: 0.45, fill: true },
-          ...(expValues ? [{ label: 'Expenses', data: expValues, borderColor: '#eb6834', backgroundColor: 'transparent', borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#eb6834', pointBorderColor: isDark ? '#1a1a2e' : '#fff', pointBorderWidth: 2, pointHoverRadius: 6, tension: 0.45, fill: false }] : [])] },
+        data: { labels, datasets: [{ label: 'Revenue', data: values, borderColor: '#16a34a', backgroundColor: grad, borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#16a34a', pointBorderColor: isDark ? '#1a1a2e' : '#fff', pointBorderWidth: 2, pointHoverRadius: 6, tension: 0.45, fill: true },
+          ...(expValues ? [{ label: 'Expenses', data: expValues, borderColor: '#dc2626', backgroundColor: 'transparent', borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#dc2626', pointBorderColor: isDark ? '#1a1a2e' : '#fff', pointBorderWidth: 2, pointHoverRadius: 6, tension: 0.45, fill: false }] : [])] },
         options: {
           responsive: true, maintainAspectRatio: false,
           interaction: { mode: 'index', intersect: false },
@@ -232,8 +232,8 @@ export default function Dashboard() {
             <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 2 }}>{isStaff ? 'Monthly revenue' : 'Revenue vs expenses'}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: isStaff ? 14 : 8 }}>{isStaff ? 'Income over the last 8 months' : 'Last 8 months. Tap a month to see the difference'}</div>
             {!isStaff && <div style={{ display: 'flex', gap: 16, fontSize: 12, color: 'var(--muted)', marginBottom: 10 }}>
-              <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 5, background: '#6366f1', marginRight: 6 }} />Revenue</span>
-              <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 5, background: '#eb6834', marginRight: 6 }} />Expenses</span>
+              <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 5, background: '#16a34a', marginRight: 6 }} />Revenue</span>
+              <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 5, background: '#dc2626', marginRight: 6 }} />Expenses</span>
             </div>}
             <div style={{ position: 'relative', width: '100%', height: 220 }}>
               <TrendChart labels={trendData.labels} values={trendData.values} expValues={isStaff ? null : trendData.expValues} />
