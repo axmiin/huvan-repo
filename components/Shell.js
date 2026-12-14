@@ -30,19 +30,43 @@ const OUT_IC = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9'
 const SUN_IC = 'M12 1v2 M12 21v2 M4.22 4.22l1.42 1.42 M18.36 18.36l1.42 1.42 M1 12h2 M21 12h2 M4.22 19.78l1.42-1.42 M18.36 5.64l1.42-1.42 M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z';
 const MOON_IC = 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z';
 
-// EN | বাংলা switch. The choice is kept on this device only.
-function LangToggle({ compact }) {
+// One compact switch: the knob shows the flag of the current language (UK = English, Bangladesh = বাংলা).
+const FlagUK = () => (
+  <svg viewBox="0 0 60 60" width="100%" height="100%" aria-hidden="true">
+    <defs><clipPath id="flag-uk-clip"><circle cx="30" cy="30" r="30"/></clipPath></defs>
+    <g clipPath="url(#flag-uk-clip)">
+      <rect width="60" height="60" fill="#1f3a93"/>
+      <path d="M0 0L60 60M60 0L0 60" stroke="#fff" strokeWidth="11"/>
+      <path d="M0 0L60 60M60 0L0 60" stroke="#d32f3f" strokeWidth="4"/>
+      <path d="M30 0V60M0 30H60" stroke="#fff" strokeWidth="18"/>
+      <path d="M30 0V60M0 30H60" stroke="#d32f3f" strokeWidth="10"/>
+    </g>
+  </svg>
+);
+const FlagBD = () => (
+  <svg viewBox="0 0 60 60" width="100%" height="100%" aria-hidden="true">
+    <circle cx="30" cy="30" r="30" fill="#006a4e"/>
+    <circle cx="27" cy="30" r="13" fill="#f42a41"/>
+  </svg>
+);
+
+function LangToggle() {
   const { lang, setLang } = useLang();
   const t = useT();
-  const b = (v, label) => (
-    <button type="button" aria-pressed={lang === v} onClick={() => setLang(v)}
-      style={{ margin:0,padding:compact ? '4px 9px' : '6px 12px',border:'none',borderRadius:20,cursor:'pointer',font:'inherit',fontSize:12,fontWeight:600,
-        background: lang === v ? 'var(--accent)' : 'transparent', color: lang === v ? 'var(--on)' : 'var(--muted)' }}>{label}</button>
-  );
+  const bn = lang === 'bn';
+  const name = bn ? 'বাংলা' : 'English';
   return (
-    <div role="group" aria-label={t('Language')} style={{ display:'inline-flex',gap:2,padding:2,border:'1px solid var(--line)',borderRadius:22,background:'var(--bg)' }}>
-      {b('en', 'EN')}{b('bn', 'বাংলা')}
-    </div>
+    <button type="button" role="switch" aria-checked={bn}
+      aria-label={t('Language') + ': ' + name}
+      title={bn ? 'Switch to English' : 'বাংলায় পরিবর্তন করুন'}
+      onClick={() => setLang(bn ? 'en' : 'bn')}
+      style={{ position:'relative',display:'block',width:56,height:28,margin:0,padding:0,borderRadius:14,cursor:'pointer',
+        border:'1px solid var(--line)',background:'var(--bg)',boxShadow:'inset 0 2px 4px rgba(0,0,0,.12)' }}>
+      <span style={{ position:'absolute',top:1,left:bn ? 29 : 1,width:24,height:24,borderRadius:'50%',overflow:'hidden',
+        boxShadow:'0 1px 4px rgba(0,0,0,.35)',transition:'left .18s ease' }}>
+        {bn ? <FlagBD/> : <FlagUK/>}
+      </span>
+    </button>
   );
 }
 
@@ -305,7 +329,7 @@ function ShellInner({ children }) {
             <Svg d={MENU_IC}/>
           </button>
           <Brand/>
-          <LangToggle compact/>
+          <LangToggle/>
           <button
             aria-label={t(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')}
             title={t(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')}
