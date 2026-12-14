@@ -91,7 +91,7 @@ function Typeahead({ value, onChange, onPick, options, style, placeholder, capti
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
-        style={multiline ? { ...style, display: 'block', resize: 'none', overflow: 'hidden', font: 'inherit', lineHeight: 1.4 } : style}
+        style={multiline ? { ...style, display: 'block', resize: 'none', overflow: 'hidden', fontFamily: 'inherit', fontSize: 16, lineHeight: 1.4 } : style}
       />
       {show && (
         <div role="listbox" style={{ position:'absolute',left:0,right:0,top:'calc(100% - 8px)',zIndex:20,background:'var(--panel)',border:'1px solid var(--line)',borderRadius:10,boxShadow:'0 8px 24px rgba(0,0,0,.18)',overflow:'hidden' }}>
@@ -446,9 +446,9 @@ export default function EntryPage({
 
       .entry-reg-details {
         font-weight: 500;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.35;
       }
 
       .entry-reg-row:hover {
