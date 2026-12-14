@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { sb } from '../lib/supabase';
 import { f, dmy, today } from '../lib/util';
 import { useRole } from '../lib/role';
+import { useT } from '../lib/i18n';
 import { parseCsv, parseDate, parseAmount } from '../lib/csv';
 
 const compareLatest = (a, b) => {
@@ -44,6 +45,7 @@ const PencilIcon = () => (
 
 // Text input with a suggestion list: recent values when empty, matches (starts-with first) as you type.
 function Typeahead({ value, onChange, onPick, options, style, placeholder, caption }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(-1);
   const q = String(value || '').trim().toLowerCase();
@@ -77,7 +79,7 @@ function Typeahead({ value, onChange, onPick, options, style, placeholder, capti
       />
       {show && (
         <div role="listbox" style={{ position:'absolute',left:0,right:0,top:'calc(100% - 8px)',zIndex:20,background:'var(--panel)',border:'1px solid var(--line)',borderRadius:10,boxShadow:'0 8px 24px rgba(0,0,0,.18)',overflow:'hidden' }}>
-          <div style={{ padding:'6px 12px 2px',fontSize:10,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:'var(--muted)' }}>{q ? 'Matches' : caption}</div>
+          <div style={{ padding:'6px 12px 2px',fontSize:10,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:'var(--muted)' }}>{q ? t('Matches') : t(caption)}</div>
           {list.map((o, i) => (
             <div key={o} role="option" aria-selected={i === hi}
               onMouseDown={(e) => { e.preventDefault(); pick(o); }}
@@ -117,6 +119,7 @@ export default function EntryPage({
   hideCategory = false,
   hideAccount = false,
 }) {
+  const t = useT();
   const role = useRole();
   const isStaff = role === 'staff';
   // Staff only ever see the cash account(s): entries, form and balance. Both pages show the cash balance to them.
@@ -215,7 +218,7 @@ export default function EntryPage({
     if (saving) return;
     const a = parseFloat(form.amount);
     if (!form.details.trim() || !(a > 0) || !form.account_id) {
-      return setErr('Enter details, an amount above 0 and an account.');
+      return setErr(t('Enter details, an amount above 0 and an account.'));
     }
     setSaving(true);
     const payload = {
@@ -245,7 +248,7 @@ export default function EntryPage({
   };
 
   const del = async (id) => {
-    if (confirm('Delete this ' + noun + '?')) {
+    if (confirm(t('Delete this ' + noun + '?'))) {
       await sb.from(table).delete().eq('id', id);
       if (editingId === id) {
         setEditingId(null);
@@ -297,10 +300,10 @@ export default function EntryPage({
   }, [showBankBalance, filteredAcctIds, accts, salesRows, expRows, transferRows]);
 
   const balanceLabel = acctFilter === 'cash'
-    ? 'Cash balance'
+    ? t('Cash balance')
     : acctFilter === 'bank'
-    ? 'Bank balance'
-    : 'Balance';
+    ? t('Bank balance')
+    : t('Balance');
 
   const { list, total, top } = useMemo(() => {
     let list = rows
@@ -342,7 +345,7 @@ export default function EntryPage({
       const errors = [];
       if (!date) errors.push('Invalid date');
       if (!details) errors.push('Missing details');
-      if (!(amount > 0)) errors.push('Amount must be above 0');
+      if (!(amount > 0)) errors.push('Amount must be above 0'); // translated when shown
       const note = acctName && !match ? `Account "${acctName}" not found - uses selected account` : '';
       const dup = !errors.length && existing.has(`${date}|${details.toLowerCase()}|${amount.toFixed(2)}`);
       return { line: i + 1 + (hasHeader ? 1 : 0), date, details, amount, category: get('category'), accountId: match ? match.id : '', note, errors, dup, include: !errors.length && !dup };
@@ -356,23 +359,23 @@ export default function EntryPage({
     setErr('');
     const matrix = parseCsv(await file.text());
     const built = buildImportRows(matrix, defaultAcct(accts));
-    if (!built.length) return setErr('That file has no rows to import.');
+    if (!built.length) return setErr(t('That file has no rows to import.'));
     setImp({ rows: built, acct: defaultAcct(accts), busy: false, err: '' });
   };
 
   const doImport = async () => {
     const chosen = imp.rows.filter((r) => r.include && !r.errors.length);
     if (!chosen.length) return;
-    if (!imp.acct) return setImp((p) => ({ ...p, err: 'Choose an account.' }));
+    if (!imp.acct) return setImp((p) => ({ ...p, err: t('Choose an account.') }));
     setImp((p) => ({ ...p, busy: true, err: '' }));
     const payload = chosen.map((r) => ({ entry_date: r.date, details: r.details, category: r.category || null, amount: r.amount, account_id: r.accountId || imp.acct }));
     for (let i = 0; i < payload.length; i += 100) {
       const res = await sb.from(table).insert(payload.slice(i, i + 100));
-      if (res.error) return setImp((p) => ({ ...p, busy: false, err: `Imported ${i} of ${payload.length} before an error: ${res.error.message}` }));
+      if (res.error) return setImp((p) => ({ ...p, busy: false, err: t('Imported {n} of {total} before an error: {msg}', { n: i, total: payload.length, msg: res.error.message }) }));
     }
     setImp(null);
     setErr('');
-    setNotice(`Imported ${payload.length} ${payload.length === 1 ? 'entry' : 'entries'}.`);
+    setNotice(t(payload.length === 1 ? 'Imported {n} entry.' : 'Imported {n} entries.', { n: payload.length }));
     setTimeout(() => setNotice(''), 4000);
     load();
   };
@@ -509,29 +512,29 @@ export default function EntryPage({
       }
     `}</style>
 
-    <h1>{title}</h1>
+    <h1>{t(title)}</h1>
     <div className="card" style={{ marginBottom:16 }}>
-      <h2>{title} overview</h2>
-      <label>Month (clear to show all)</label>
+      <h2>{t(title + ' overview')}</h2>
+      <label>{t('Month (clear to show all)')}</label>
       <input type="month" value={m} onChange={(e) => setM(e.target.value)} style={{ ...modalInputStyle, marginBottom:12 }} />
       <div className="sum">
-        <div>Total<b>{f(total)}</b></div>
-        <div>Entries<b>{list.length}</b></div>
+        <div>{t('Total')}<b>{f(total)}</b></div>
+        <div>{t('Entries')}<b>{list.length}</b></div>
         {showBankBalance
           ? <div>{balanceLabel}<b>{f(bankBalance)}</b></div>
-          : <div>Biggest category<b>{top}</b></div>}
+          : <div>{t('Biggest category')}<b>{top}</b></div>}
       </div>
       {!isStaff && <div style={{ display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:12 }}>
-        <span style={{ fontSize:12,fontWeight:500,color:'var(--muted)' }}>Account:</span>
-        <button type="button" style={filterBtnStyle('all')} onClick={()=>setAcctFilter('all')}>All</button>
-        <button type="button" style={filterBtnStyle('bank')} onClick={()=>setAcctFilter('bank')}>Bank</button>
-        <button type="button" style={filterBtnStyle('cash')} onClick={()=>setAcctFilter('cash')}>Cash</button>
+        <span style={{ fontSize:12,fontWeight:500,color:'var(--muted)' }}>{t('Account:')}</span>
+        <button type="button" style={filterBtnStyle('all')} onClick={()=>setAcctFilter('all')}>{t('All')}</button>
+        <button type="button" style={filterBtnStyle('bank')} onClick={()=>setAcctFilter('bank')}>{t('Bank')}</button>
+        <button type="button" style={filterBtnStyle('cash')} onClick={()=>setAcctFilter('cash')}>{t('Cash')}</button>
       </div>}
       <div style={{ display:'flex',gap:10,flexWrap:'wrap' }}>
         {renderActions && <span className="wr" style={{ display:'contents' }}>{renderActions({ openModal: () => { setErr(''); setEditingId(null); resetForm(); setLocalOpen(true); } })}</span>}
-        <button type="button" className="alt" onClick={csv}>Export CSV</button>
+        <button type="button" className="alt" onClick={csv}>{t('Export CSV')}</button>
         <span className="wr" style={{ display:'contents' }}>
-          <button type="button" className="alt" onClick={() => fileRef.current && fileRef.current.click()}>Import CSV</button>
+          <button type="button" className="alt" onClick={() => fileRef.current && fileRef.current.click()}>{t('Import CSV')}</button>
           <input ref={fileRef} type="file" accept=".csv,text/csv,text/plain" onChange={onPickFile} style={{ display:'none' }} />
         </span>
       </div>
@@ -540,18 +543,18 @@ export default function EntryPage({
     </div>
     <div className="card">
       <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:10,flexWrap:'wrap' }}>
-        <h2 style={{ margin:0 }}>{title} list</h2>
-        <span style={{ fontSize:11,color:'var(--muted)' }}>{list.length} {list.length === 1 ? 'entry' : 'entries'}</span>
+        <h2 style={{ margin:0 }}>{t(title + ' list')}</h2>
+        <span style={{ fontSize:11,color:'var(--muted)' }}>{list.length} {t(list.length === 1 ? 'entry' : 'entries')}</span>
       </div>
       <div className="xt entry-reg-wrap">
         <table className="entry-reg-table">
           <thead>
             <tr>
-              <th style={{ width: 64 }}>Date</th>
-              <th>Details</th>
-              {!hideCategory && <th className="entry-col-desktop" style={{ width: 110 }}>Category</th>}
-              {!hideAccount && <th className="entry-col-desktop" style={{ width: 105 }}>Account</th>}
-              <th style={{ width: 84, textAlign: 'right' }}>Amount</th>
+              <th style={{ width: 64 }}>{t('Date')}</th>
+              <th>{t('Details')}</th>
+              {!hideCategory && <th className="entry-col-desktop" style={{ width: 110 }}>{t('Category')}</th>}
+              {!hideAccount && <th className="entry-col-desktop" style={{ width: 105 }}>{t('Account')}</th>}
+              <th style={{ width: 84, textAlign: 'right' }}>{t('Amount')}</th>
               <th style={{ width: 56 }}></th>
             </tr>
           </thead>
@@ -575,15 +578,15 @@ export default function EntryPage({
                   <td className="n" style={{ textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>{f(x.a)}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <span className="entry-reg-actions wr">
-                      <a className="entry-reg-act" title={'Edit ' + noun} onClick={() => startEdit(x)}>
+                      <a className="entry-reg-act" title={t('Edit ' + noun)} onClick={() => startEdit(x)}>
                         <PencilIcon />
                       </a>
-                      <a className="entry-reg-act" title={'Delete ' + noun} onClick={() => del(x.id)}>×</a>
+                      <a className="entry-reg-act" title={t('Delete ' + noun)} onClick={() => del(x.id)}>×</a>
                     </span>
                   </td>
                 </tr>
               );
-            }) : <tr><td colSpan={visibleCols} style={{ textAlign: 'center', color: 'var(--muted)', padding: '20px 10px' }}>No entries</td></tr>}
+            }) : <tr><td colSpan={visibleCols} style={{ textAlign: 'center', color: 'var(--muted)', padding: '20px 10px' }}>{t('No entries')}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -596,18 +599,18 @@ export default function EntryPage({
       const sum = picked.reduce((t, r) => t + r.amount, 0);
       const toggle = (i) => setImp((p) => ({ ...p, rows: p.rows.map((r, j) => (j === i ? { ...r, include: !r.include } : r)) }));
       return (
-        <Modal wide title={'Import ' + noun + 's from CSV'} onClose={() => !imp.busy && setImp(null)}>
+        <Modal wide title={t('Import ' + noun + 's from CSV')} onClose={() => !imp.busy && setImp(null)}>
           <p style={{ fontSize:12,color:'var(--muted)',marginBottom:10 }}>
-            {total} rows found · {picked.length} ready{dups ? ` · ${dups} possible duplicate${dups > 1 ? 's' : ''} (unticked)` : ''}{bad ? ` · ${bad} with errors (skipped)` : ''}
+            {[t('{n} rows found', { n: total }), t('{n} ready', { n: picked.length }), dups ? t(dups > 1 ? '{n} possible duplicates (unticked)' : '{n} possible duplicate (unticked)', { n: dups }) : '', bad ? t('{n} with errors (skipped)', { n: bad }) : ''].filter(Boolean).join(' · ')}
           </p>
-          <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Account for rows that don't name one</label>
+          <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>{t("Account for rows that don't name one")}</label>
           <select value={imp.acct} onChange={(e) => setImp((p) => ({ ...p, acct: e.target.value }))} style={modalInputStyle}>
             {accts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
           <div style={{ maxHeight:'38vh',overflow:'auto',border:'1px solid var(--line)',borderRadius:10,background:'var(--panel)' }}>
             <table style={{ width:'100%',fontSize:12,borderCollapse:'collapse' }}>
               <thead><tr>
-                <th style={{ width:28 }}></th><th style={{ textAlign:'left',padding:'6px 4px' }}>Date</th><th style={{ textAlign:'left' }}>Details</th><th style={{ textAlign:'right' }}>Amount</th><th style={{ textAlign:'left',paddingLeft:8 }}>Status</th>
+                <th style={{ width:28 }}></th><th style={{ textAlign:'left',padding:'6px 4px' }}>{t('Date')}</th><th style={{ textAlign:'left' }}>{t('Details')}</th><th style={{ textAlign:'right' }}>{t('Amount')}</th><th style={{ textAlign:'left',paddingLeft:8 }}>{t('Status')}</th>
               </tr></thead>
               <tbody>
                 {imp.rows.map((r, i) => (
@@ -617,49 +620,49 @@ export default function EntryPage({
                     <td style={{ maxWidth:220,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap' }} title={r.details}>{r.details || '—'}</td>
                     <td style={{ textAlign:'right',whiteSpace:'nowrap',fontWeight:600 }}>{r.amount > 0 ? f(r.amount) : '—'}</td>
                     <td style={{ paddingLeft:8,whiteSpace:'nowrap',fontSize:11,color:r.errors.length ? '#c0392b' : r.dup || r.note ? '#b9770e' : '#27ae60' }}>
-                      {r.errors.length ? r.errors.join(', ') : r.dup ? 'Possible duplicate' : r.note ? 'Check account' : 'Ready'}
+                      {r.errors.length ? r.errors.map((x) => t(x)).join(', ') : t(r.dup ? 'Possible duplicate' : r.note ? 'Check account' : 'Ready')}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          {imp.rows.some((r) => r.note) && <p style={{ fontSize:11,color:'#b9770e',marginTop:6 }}>Some rows name an account that does not exist here, so they will use the account selected above.</p>}
+          {imp.rows.some((r) => r.note) && <p style={{ fontSize:11,color:'#b9770e',marginTop:6 }}>{t('Some rows name an account that does not exist here, so they will use the account selected above.')}</p>}
           {imp.err && <p className="err">{imp.err}</p>}
           <div style={{ display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginTop:14 }}>
-            <button type="button" className="alt" style={{ margin:0 }} disabled={imp.busy} onClick={() => setImp(null)}>Cancel</button>
+            <button type="button" className="alt" style={{ margin:0 }} disabled={imp.busy} onClick={() => setImp(null)}>{t('Cancel')}</button>
             <button type="button" style={{ margin:0 }} disabled={imp.busy || !picked.length} onClick={doImport}>
-              {imp.busy ? 'Importing…' : `Import ${picked.length} (${f(sum)})`}
+              {imp.busy ? t('Importing…') : t('Import {n} ({sum})', { n: picked.length, sum: f(sum) })}
             </button>
           </div>
         </Modal>
       );
     })()}
-    {isOpen && <Modal title={(editingId !== null ? 'Edit ' : 'Add ') + noun} onClose={close}><form onSubmit={saveEntry}>
+    {isOpen && <Modal title={t((editingId !== null ? 'Edit ' : 'Add ') + noun)} onClose={close}><form onSubmit={saveEntry}>
       <div style={{ display:'grid',gridTemplateColumns:'1fr 1fr',gap:10 }}>
         <div>
-          <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Date</label>
+          <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>{t('Date')}</label>
           <input type="date" value={form.entry_date} onChange={set('entry_date')} style={modalInputStyle} />
         </div>
         <div>
-          <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Account</label>
+          <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>{t('Account')}</label>
           <select value={form.account_id} onChange={set('account_id')} style={modalInputStyle}>{accts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
         </div>
       </div>
-      <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Details</label>
+      <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>{t('Details')}</label>
       <Typeahead
         value={form.details}
         onChange={(v) => setForm((p) => ({ ...p, details: v }))}
         onPick={(o) => setForm((p) => ({ ...p, details: o, category: p.category || detailMeta[o]?.category || '' }))}
         options={detailOptions} caption="Recent entries" style={modalInputStyle} />
-      <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Category</label>
+      <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>{t('Category')}</label>
       <Typeahead
         value={form.category}
         onChange={(v) => setForm((p) => ({ ...p, category: v }))}
         options={catOptions} caption="Recent categories" style={modalInputStyle} />
-      <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>Amount</label>
+      <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>{t('Amount')}</label>
       <input type="number" step="0.01" min="0" value={form.amount} onChange={set('amount')} style={modalInputStyle} />
-      <button type="submit" disabled={saving}>{saving ? 'Saving…' : editingId !== null ? 'Save' : 'Add'}</button><p className="err">{err}</p>
+      <button type="submit" disabled={saving}>{t(saving ? 'Saving…' : editingId !== null ? 'Save' : 'Add')}</button><p className="err">{err}</p>
     </form></Modal>}
   </>);
 }

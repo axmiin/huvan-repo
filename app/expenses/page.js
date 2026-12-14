@@ -1,8 +1,10 @@
 'use client';
 import { useState } from 'react';
 import EntryPage from '../../components/EntryPage';
+import { useT } from '../../lib/i18n';
 
 export default function Page() {
+  const t = useT();
   const [open, setOpen] = useState(false);
   return (
     <EntryPage
@@ -15,7 +17,7 @@ export default function Page() {
       open={open}
       onClose={() => setOpen(false)}
       renderActions={() => (
-        <button type="button" onClick={() => setOpen(true)}>Add Expense</button>
+        <button type="button" onClick={() => setOpen(true)}>{t('Add Expense')}</button>
       )}
     />
   );
