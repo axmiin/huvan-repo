@@ -44,8 +44,16 @@ const PencilIcon = () => (
 );
 
 // Text input with a suggestion list: recent values when empty, matches (starts-with first) as you type.
-function Typeahead({ value, onChange, onPick, options, style, placeholder, caption }) {
+function Typeahead({ value, onChange, onPick, options, style, placeholder, caption, multiline }) {
   const t = useT();
+  const taRef = useRef(null);
+  // Long text wraps and the box grows to fit it (used for Details).
+  useEffect(() => {
+    const el = taRef.current;
+    if (!multiline || !el) return;
+    el.style.height = 'auto';
+    el.style.height = el.scrollHeight + 2 + 'px';
+  }, [value, multiline]);
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(-1);
   const q = String(value || '').trim().toLowerCase();
@@ -65,17 +73,25 @@ function Typeahead({ value, onChange, onPick, options, style, placeholder, capti
     else if (e.key === 'Enter' && hi >= 0) { e.preventDefault(); pick(list[hi]); }
     else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); }
   };
+  // A multi-line box must not insert line breaks: Enter saves the form like it does for a single-line input.
+  const onKeyDown = (e) => {
+    if (multiline && e.key === 'Enter' && !(show && hi >= 0)) { e.preventDefault(); e.currentTarget.form && e.currentTarget.form.requestSubmit(); return; }
+    onKey(e);
+  };
+  const Field = multiline ? 'textarea' : 'input';
   return (
     <div style={{ position:'relative' }}>
-      <input
+      <Field
+        ref={taRef}
+        {...(multiline ? { rows: 1 } : {})}
         value={value}
         placeholder={placeholder}
         autoComplete="off" autoCorrect="off" autoCapitalize="sentences" spellCheck={false}
-        onChange={(e) => { onChange(e.target.value); setOpen(true); setHi(-1); }}
+        onChange={(e) => { onChange(multiline ? e.target.value.replace(/[\r\n]+/g, ' ') : e.target.value); setOpen(true); setHi(-1); }}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
-        onKeyDown={onKey}
-        style={style}
+        onKeyDown={onKeyDown}
+        style={multiline ? { ...style, display: 'block', resize: 'none', overflow: 'hidden', fontFamily: 'inherit', fontSize: 16, lineHeight: 1.4 } : style}
       />
       {show && (
         <div role="listbox" style={{ position:'absolute',left:0,right:0,top:'calc(100% - 8px)',zIndex:20,background:'var(--panel)',border:'1px solid var(--line)',borderRadius:10,boxShadow:'0 8px 24px rgba(0,0,0,.18)',overflow:'hidden' }}>
@@ -430,9 +446,9 @@ export default function EntryPage({
 
       .entry-reg-details {
         font-weight: 500;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.35;
       }
 
       .entry-reg-row:hover {
@@ -532,11 +548,11 @@ export default function EntryPage({
       </div>}
       <div style={{ display:'flex',gap:10,flexWrap:'wrap' }}>
         {renderActions && <span className="wr" style={{ display:'contents' }}>{renderActions({ openModal: () => { setErr(''); setEditingId(null); resetForm(); setLocalOpen(true); } })}</span>}
-        <button type="button" className="alt" onClick={csv}>{t('Export CSV')}</button>
-        <span className="wr" style={{ display:'contents' }}>
+        {!isStaff && <button type="button" className="alt" onClick={csv}>{t('Export CSV')}</button>}
+        {!isStaff && <span className="wr" style={{ display:'contents' }}>
           <button type="button" className="alt" onClick={() => fileRef.current && fileRef.current.click()}>{t('Import CSV')}</button>
           <input ref={fileRef} type="file" accept=".csv,text/csv,text/plain" onChange={onPickFile} style={{ display:'none' }} />
-        </span>
+        </span>}
       </div>
       {!isOpen && err && <p className="err">{err}</p>}
       {notice && <p style={{ fontSize:12,color:'#27ae60',marginTop:8 }}>{notice}</p>}
@@ -654,7 +670,7 @@ export default function EntryPage({
         value={form.details}
         onChange={(v) => setForm((p) => ({ ...p, details: v }))}
         onPick={(o) => setForm((p) => ({ ...p, details: o, category: p.category || detailMeta[o]?.category || '' }))}
-        options={detailOptions} caption="Recent entries" style={modalInputStyle} />
+        options={detailOptions} caption="Recent entries" style={modalInputStyle} multiline />
       <label style={{ display:'block',fontSize:11,fontWeight:600,color:'var(--muted)',marginBottom:4 }}>{t('Category')}</label>
       <Typeahead
         value={form.category}
